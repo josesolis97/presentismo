@@ -239,10 +239,10 @@ APP_LOCALE=es
 APP_FAKER_LOCALE=es_AR
 
 DB_CONNECTION=pgsql
-DB_HOST=200.89.138.30
-DB_PORT=5432
-DB_DATABASE=data1
-DB_USERNAME=postgres
+DB_HOST=2xxxx
+DB_PORT=5xx
+DB_DATABASE=dxxx
+DB_USERNAME=pxxx
 ```
 php artisan turnos:importar-excel
 # o un archivo específico:
