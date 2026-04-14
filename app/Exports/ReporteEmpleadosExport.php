@@ -1,0 +1,365 @@
+<?php
+
+namespace App\Exports;
+
+use App\Enums\EstadoFichada;
+use App\Models\Ausencia;
+use App\Models\Empleado;
+use App\Models\Fichada;
+use App\Models\Objetivo;
+use App\Models\ProgramacionTurno;
+use App\Services\CalculadorHorasService;
+use App\Services\FeriadoService;
+use Carbon\Carbon;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Genera un Excel con una hoja por empleado en formato vertical:
+ * una fila por día del mes con turno programado, fichada real y horas.
+ */
+class ReporteEmpleadosExport
+{
+    private static array $meses = [
+        '', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+        'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+    ];
+
+    private static array $diasNombres = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+    private static array $estadoLabels = [
+        'normal'         => 'Presente',
+        'extra'          => 'Presente',
+        'feriado'        => 'Feriado',
+        'franco_trab'    => 'Franco Trab.',
+        'aca'            => 'ACA',
+        'asa'            => 'ASA',
+        'suspension'     => 'Suspensión',
+        'enfermo'        => 'Enfermedad',
+        'accidente'      => 'Accidente',
+        'art'            => 'ART',
+        'vacaciones'     => 'Vacaciones',
+        'lic_sin_goce'   => 'Lic. s/goce',
+        'licencia'       => 'Licencia',
+        'upsra_diurna'   => 'Presente',
+        'upsra_nocturna' => 'Presente',
+    ];
+
+    public function __construct(
+        private array $empleadoIds,
+        private int   $mes,
+        private int   $anio
+    ) {}
+
+    public function download(string $filename): StreamedResponse
+    {
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->removeSheetByIndex(0); // quitar hoja vacía inicial
+
+        $desde = Carbon::create($this->anio, $this->mes, 1)->toDateString();
+        $hasta = Carbon::create($this->anio, $this->mes, 1)->endOfMonth()->toDateString();
+
+        // Cargar todos los datos en memoria (evitar N+1)
+        $empleados = Empleado::whereIn('id', $this->empleadoIds)
+            ->with('sector')
+            ->orderBy('apellido')->orderBy('nombre')
+            ->get();
+
+        $objetivos = Objetivo::all()->keyBy('id');
+
+        $fichadasPorEmp = Fichada::whereIn('empleado_id', $this->empleadoIds)
+            ->whereBetween('fecha', [$desde, $hasta])
+            ->where('estado_registro', 'activo')
+            ->get()
+            ->groupBy('empleado_id');
+
+        $progsPorEmp = ProgramacionTurno::whereIn('empleado_id', $this->empleadoIds)
+            ->whereBetween('fecha', [$desde, $hasta])
+            ->where('estado', '!=', 'cancelado')
+            ->with('turno')
+            ->get()
+            ->groupBy('empleado_id');
+
+        $ausenciasPorEmp = Ausencia::whereIn('empleado_id', $this->empleadoIds)
+            ->where('fecha_inicio', '<=', $hasta)
+            ->where('fecha_fin', '>=', $desde)
+            ->where('estado', '!=', 'rechazado')
+            ->get()
+            ->groupBy('empleado_id');
+
+        $totalDias = Carbon::create($this->anio, $this->mes, 1)->daysInMonth;
+
+        foreach ($empleados as $idx => $emp) {
+            $sheet = $spreadsheet->createSheet($idx);
+            $titulo = mb_substr(strtoupper($emp->apellido) . ' ' . $emp->nombre, 0, 31);
+            $sheet->setTitle($titulo);
+
+            $objetivo = $emp->objetivoId ? ($objetivos->get($emp->objetivoId)) : null;
+            $objetivoLabel = $objetivo
+                ? trim(($objetivo->codigoObjetivo ? $objetivo->codigoObjetivo . ' ' : '') . $objetivo->nombre)
+                : ($emp->sector?->nombre ?? '');
+
+            $fichadasEmp = $fichadasPorEmp->get($emp->id, collect())->keyBy(fn ($f) => substr((string)$f->fecha, 0, 10));
+            $progsEmp    = $progsPorEmp->get($emp->id, collect())->keyBy(fn ($p) => substr((string)$p->fecha, 0, 10));
+            $ausenciasEmp = $ausenciasPorEmp->get($emp->id, collect());
+
+            // Expandir ausencias a días individuales
+            $ausenciasDias = [];
+            foreach ($ausenciasEmp as $aus) {
+                $cursor = Carbon::parse($aus->fecha_inicio);
+                $fin    = Carbon::parse($aus->fecha_fin);
+                while ($cursor->lessThanOrEqualTo($fin)) {
+                    $ausenciasDias[$cursor->toDateString()] = $aus->tipo;
+                    $cursor->addDay();
+                }
+            }
+
+            $this->buildSheet($sheet, $emp, $objetivoLabel, $fichadasEmp, $progsEmp, $ausenciasDias, $totalDias);
+        }
+
+        $writer = new Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+
+    private function buildSheet(
+        \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet,
+        Empleado $emp,
+        string   $objetivoLabel,
+        \Illuminate\Support\Collection $fichadas,
+        \Illuminate\Support\Collection $progs,
+        array    $ausenciasDias,
+        int      $totalDias
+    ): void {
+        $empresa   = 'CAS TECNOLOGIA Y SEGURIDAD SRL';
+        $mesNombre = self::$meses[$this->mes] . ' ' . $this->anio;
+        $empNombre = strtoupper($emp->legajo . ' - ' . $emp->apellido . ' ' . $emp->nombre);
+
+        // Columnas: A=Fecha B=Día C=Objetivo D=Turno E=Estado F=Ingreso G=Egreso
+        //           H=Total Hs  I=Diurnas  J=Nocturnas  K=Feriado  L=Detalle
+        $lastCol = 'L';
+
+        // ── Encabezado
+        $sheet->mergeCells("A1:{$lastCol}1");
+        $sheet->setCellValue('A1', $empresa);
+        $sheet->mergeCells("A2:{$lastCol}2");
+        $sheet->setCellValue('A2', $empNombre . '   –   ' . strtoupper($mesNombre));
+
+        $sheet->getStyle('A1')->applyFromArray([
+            'font'      => ['bold' => true, 'size' => 11, 'color' => ['argb' => 'FFFFFFFF']],
+            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1E3A5F']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+        ]);
+        $sheet->getStyle('A2')->applyFromArray([
+            'font'      => ['bold' => true, 'size' => 10, 'color' => ['argb' => 'FF1F2937']],
+            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE0F2FE']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(18);
+        $sheet->getRowDimension(2)->setRowHeight(16);
+
+        // ── Cabecera de columnas (fila 3)
+        $headers = [
+            'A' => 'Fecha',    'B' => 'Día',       'C' => 'Objetivo', 'D' => 'Turno',
+            'E' => 'Estado',   'F' => 'Ingreso',    'G' => 'Egreso',
+            'H' => 'Total Hs', 'I' => 'Diurnas',   'J' => 'Nocturnas',
+            'K' => 'Feriado',  'L' => 'Detalle',
+        ];
+        foreach ($headers as $col => $label) {
+            $sheet->setCellValue("{$col}3", $label);
+        }
+        $sheet->getStyle("A3:{$lastCol}3")->applyFromArray([
+            'font'      => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF'], 'size' => 9],
+            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1E3A5F']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+            'borders'   => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FF374151']]],
+        ]);
+
+        // ── Acumuladores de totales
+        $totHoras    = 0.0;
+        $totDiurnas  = 0.0;
+        $totNoct     = 0.0;
+        $totFeriado  = 0.0;
+        $totNorm     = 0.0;
+        $totExtra50  = 0.0;
+        $totExtra100 = 0.0;
+
+        // ── Filas de días (fila 4 en adelante)
+        $row = 4;
+        for ($d = 1; $d <= $totalDias; $d++) {
+            $fecha     = Carbon::create($this->anio, $this->mes, $d);
+            $fechaS    = $fecha->toDateString();
+            $esDomingo = $fecha->dayOfWeek === Carbon::SUNDAY;
+            $esFeriado = FeriadoService::esFeriado($fecha);
+
+            $prog    = $progs->get($fechaS);
+            $fichada = $fichadas->get($fechaS);
+            $turno   = $prog?->turno;
+
+            $turnoLabel  = $turno ? $this->formatHora($turno->hora_entrada) . ' ' . $this->formatHora($turno->hora_salida) : '';
+            $estadoLabel = 'Franco';
+            $ingreso = $egreso = $detalle = '';
+            $hsLabel = $diurLabel = $noctLabel = $ferLabel = '';
+
+            if ($fichada) {
+                $estadoRaw   = $fichada->estado instanceof \BackedEnum ? $fichada->estado->value : (string)$fichada->estado;
+                $estadoLabel = self::$estadoLabels[$estadoRaw] ?? ucfirst($estadoRaw);
+
+                $esPresencia = $fichada->estado instanceof \BackedEnum
+                    ? $fichada->estado->esPresencia()
+                    : (EstadoFichada::tryFrom($estadoRaw)?->esPresencia() ?? false);
+
+                if ($esPresencia && $fichada->hora_entrada && $fichada->hora_salida) {
+                    $ingreso = $this->formatHora($fichada->hora_entrada);
+                    $egreso  = $this->formatHora($fichada->hora_salida);
+
+                    $calc = CalculadorHorasService::calcular($fichada);
+                    $hs   = $calc['horas_trabajadas'] ?? 0;
+
+                    $entradaDt = Carbon::parse($fechaS . ' ' . $fichada->hora_entrada);
+                    $salidaDt  = Carbon::parse($fechaS . ' ' . $fichada->hora_salida);
+                    if ($salidaDt->lessThanOrEqualTo($entradaDt)) $salidaDt->addDay();
+                    $franjas = CalculadorHorasService::calcularFranjas($entradaDt, $salidaDt);
+
+                    $fer = $calc['horas_feriado'] ?? 0;
+
+                    // Valores por fila
+                    $hsLabel   = $this->decimalToHHMM($hs);
+                    $diurLabel = $this->decimalToHHMM($franjas['diurnas']);
+                    $noctLabel = $this->decimalToHHMM($franjas['nocturnas']);
+                    $ferLabel  = $this->decimalToHHMM($fer);
+
+                    // Acumuladores
+                    $totHoras    += $hs;
+                    $totDiurnas  += $franjas['diurnas'];
+                    $totNoct     += $franjas['nocturnas'];
+                    $totFeriado  += $fer;
+                    $totNorm     += $calc['horas_ordinarias'];
+                    $totExtra50  += $calc['horas_extra_50'];
+                    $totExtra100 += $calc['horas_extra_100'];
+
+                    if (($fichada->minutos_tardanza ?? 0) > 0) {
+                        $detalle = 'Tard. ' . $fichada->minutos_tardanza . 'min';
+                    }
+                }
+            } elseif (isset($ausenciasDias[$fechaS])) {
+                $estadoLabel = ucfirst(str_replace('_', ' ', $ausenciasDias[$fechaS]));
+            } elseif ($prog) {
+                $estadoLabel = 'Sin fichar';
+            }
+
+            // Color de fila
+            $bgColor = 'FFFFFFFF';
+            if ($esFeriado)                        $bgColor = 'FFFFF1F2';
+            elseif ($esDomingo)                    $bgColor = 'FFFFF9F0';
+            elseif ($estadoLabel === 'Franco')      $bgColor = 'FFF8FAFC';
+
+            $fontColor = $esDomingo ? 'FFDC2626' : 'FF374151';
+
+            $sheet->setCellValue("A{$row}", $fecha->format('d/m/Y'));
+            $sheet->setCellValue("B{$row}", self::$diasNombres[$fecha->dayOfWeek]);
+            $sheet->setCellValue("C{$row}", $objetivoLabel);
+            $sheet->setCellValue("D{$row}", $turnoLabel);
+            $sheet->setCellValue("E{$row}", $estadoLabel);
+            $sheet->setCellValue("F{$row}", $ingreso);
+            $sheet->setCellValue("G{$row}", $egreso);
+            $sheet->setCellValue("H{$row}", $hsLabel);
+            $sheet->setCellValue("I{$row}", $diurLabel);
+            $sheet->setCellValue("J{$row}", $noctLabel);
+            $sheet->setCellValue("K{$row}", $ferLabel);
+            $sheet->setCellValue("L{$row}", $detalle);
+
+            $sheet->getStyle("A{$row}:{$lastCol}{$row}")->applyFromArray([
+                'font'    => ['size' => 9, 'color' => ['argb' => $fontColor]],
+                'fill'    => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => $bgColor]],
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FFEDEFF2']]],
+            ]);
+            $sheet->getStyle("E{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("F{$row}:K{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+            $row++;
+        }
+
+        // ── Fila separadora
+        $row++;
+
+        // ── Fila de totales (mismas columnas H I J K)
+        $totalesStyle = [
+            'font'    => ['bold' => true, 'size' => 9, 'color' => ['argb' => 'FFFFFFFF']],
+            'fill'    => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1E3A5F']],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FF374151']]],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+        ];
+
+        $sheet->mergeCells("A{$row}:G{$row}");
+        $sheet->setCellValue("A{$row}", 'TOTALES DEL MES');
+        $sheet->setCellValue("H{$row}", $this->decimalToHHMM($totHoras));
+        $sheet->setCellValue("I{$row}", $this->decimalToHHMM($totDiurnas));
+        $sheet->setCellValue("J{$row}", $this->decimalToHHMM($totNoct));
+        $sheet->setCellValue("K{$row}", $this->decimalToHHMM($totFeriado));
+        $sheet->getStyle("A{$row}:{$lastCol}{$row}")->applyFromArray($totalesStyle);
+        $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $row++;
+
+        // ── Desglose de horas por tipo de pago
+        $desglose = [
+            'Normales'      => $totNorm,
+            'Hs. Extra 50%' => $totExtra50,
+            'Hs. Extra 100%'=> $totExtra100,
+        ];
+        $desgloseStyle = [
+            'font'    => ['bold' => true, 'size' => 9, 'color' => ['argb' => 'FF1E3A5F']],
+            'fill'    => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE0F2FE']],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FF93C5FD']]],
+        ];
+        foreach ($desglose as $label => $valor) {
+            $sheet->mergeCells("A{$row}:G{$row}");
+            $sheet->setCellValue("A{$row}", $label);
+            $sheet->setCellValue("H{$row}", $this->decimalToHHMM($valor));
+            $sheet->getStyle("A{$row}:{$lastCol}{$row}")->applyFromArray($desgloseStyle);
+            $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $row++;
+        }
+
+        // ── Anchos de columna
+        $sheet->getColumnDimension('A')->setWidth(11);
+        $sheet->getColumnDimension('B')->setWidth(10);
+        $sheet->getColumnDimension('C')->setWidth(22);
+        $sheet->getColumnDimension('D')->setWidth(13);
+        $sheet->getColumnDimension('E')->setWidth(13);
+        $sheet->getColumnDimension('F')->setWidth(8);
+        $sheet->getColumnDimension('G')->setWidth(8);
+        $sheet->getColumnDimension('H')->setWidth(9);
+        $sheet->getColumnDimension('I')->setWidth(9);
+        $sheet->getColumnDimension('J')->setWidth(9);
+        $sheet->getColumnDimension('K')->setWidth(9);
+        $sheet->getColumnDimension('L')->setWidth(14);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+
+    private function formatHora(?string $hora): string
+    {
+        if (! $hora) return '';
+        $parts = explode(':', $hora);
+        return sprintf('%02d:%02d', (int)$parts[0], (int)($parts[1] ?? 0));
+    }
+
+    private function decimalToHHMM(float $horas): string
+    {
+        if ($horas <= 0) return '';
+        $totalMin = (int) round($horas * 60);
+        return sprintf('%d:%02d', intdiv($totalMin, 60), $totalMin % 60);
+    }
+}
