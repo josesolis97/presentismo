@@ -34,9 +34,9 @@ php artisan key:generate
 
 # 3. Configurar la base de datos en .env
 DB_CONNECTION=pgsql
-DB_HOST=200.89.138.30
-DB_PORT=5432
-DB_DATABASE=data1
+DB_HOST=xxxx
+DB_PORT=5xxx
+DB_DATABASE=dxx
 DB_USERNAME=postgres
 DB_PASSWORD=****
 
