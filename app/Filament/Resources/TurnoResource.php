@@ -67,7 +67,8 @@ class TurnoResource extends Resource
                 TextColumn::make('nombre')
                     ->label('Turno')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->url(fn ($record) => TurnoResource::getUrl('edit', ['record' => $record]), shouldOpenInNewTab: true),
                 TextColumn::make('hora_entrada')
                     ->label('Entrada')
                     ->sortable(),

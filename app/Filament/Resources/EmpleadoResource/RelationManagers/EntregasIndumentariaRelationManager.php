@@ -33,6 +33,10 @@ class EntregasIndumentariaRelationManager extends RelationManager
                     ->label('Artículo')
                     ->searchable()
                     ->weight('bold'),
+                TextColumn::make('indumentaria.condicion')
+                    ->label('Condición')
+                    ->badge()
+                    ->sortable(),
                 TextColumn::make('cantidad')
                     ->label('Cant.')
                     ->sortable(),
@@ -75,7 +79,7 @@ class EntregasIndumentariaRelationManager extends RelationManager
                                 Indumentaria::where('activo', true)
                                     ->orderBy('nombre')
                                     ->get()
-                                    ->mapWithKeys(fn ($i) => [$i->id => $i->nombre_completo . ' — Stock: ' . $i->stock_actual])
+                                    ->mapWithKeys(fn ($i) => [$i->id => $i->nombre_completo . ' [' . $i->condicion->getLabel() . '] — Stock: ' . $i->stock_actual])
                             )
                             ->searchable()
                             ->required(),

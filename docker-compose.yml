@@ -1,0 +1,151 @@
+services:
+  # ============================================
+  # Redis Cache
+  # ============================================
+  redis:
+    image: redis:7-alpine
+    container_name: presentismo_redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - presentismo_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # Laravel Application (PHP 8.4)
+  # ============================================
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: presentismo_app
+    restart: unless-stopped
+    environment:
+      APP_NAME: "${APP_NAME:-Presentismo UPSRA}"
+      APP_ENV: "${APP_ENV:-local}"
+      APP_DEBUG: "${APP_DEBUG:-true}"
+      APP_URL: "${APP_URL:-http://localhost}"
+      APP_KEY: "${APP_KEY}"
+      APP_TIMEZONE: "${APP_TIMEZONE:-America/Argentina/Buenos_Aires}"
+      APP_LOCALE: "${APP_LOCALE:-es}"
+      DB_CONNECTION: "${DB_CONNECTION:-pgsql}"
+      DB_HOST: "${DB_HOST:-traccar-db}"
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_DATABASE: "${DB_DATABASE:-presentismo}"
+      DB_USERNAME: "${DB_USERNAME:-postgres}"
+      DB_PASSWORD: "${DB_PASSWORD}"
+      DB_SCHEMA: "${DB_SCHEMA:-public}"
+      REDIS_HOST: redis
+      REDIS_PASSWORD: "null"
+      REDIS_PORT: 6379
+      CACHE_STORE: "${CACHE_STORE:-redis}"
+      SESSION_DRIVER: "${SESSION_DRIVER:-redis}"
+      QUEUE_CONNECTION: "${QUEUE_CONNECTION:-redis}"
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - presentismo_network
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+  # ============================================
+  # Laravel Scheduler (corre cada 1 minuto)
+  # ============================================
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: presentismo_scheduler
+    restart: unless-stopped
+    command: >
+      sh -c "while [ true ]; do
+        echo 'Running scheduler at \$$(date)';
+        php artisan schedule:run >> /var/log/scheduler.log 2>&1;
+        sleep 60;
+      done"
+    environment:
+      APP_NAME: "${APP_NAME:-Presentismo UPSRA}"
+      APP_ENV: "${APP_ENV:-local}"
+      APP_DEBUG: "${APP_DEBUG:-true}"
+      APP_KEY: "${APP_KEY}"
+      APP_TIMEZONE: "${APP_TIMEZONE:-America/Argentina/Buenos_Aires}"
+      APP_LOCALE: "${APP_LOCALE:-es}"
+      DB_CONNECTION: "${DB_CONNECTION:-pgsql}"
+      DB_HOST: "${DB_HOST:-traccar-db}"
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_DATABASE: "${DB_DATABASE:-presentismo}"
+      DB_USERNAME: "${DB_USERNAME:-postgres}"
+      DB_PASSWORD: "${DB_PASSWORD}"
+      DB_SCHEMA: "${DB_SCHEMA:-public}"
+      REDIS_HOST: redis
+      REDIS_PASSWORD: "null"
+      REDIS_PORT: 6379
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - presentismo_network
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+  # ============================================
+  # Laravel Queue Worker
+  # ============================================
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: presentismo_queue
+    restart: unless-stopped
+    command: php artisan queue:work --tries=3 --timeout=0
+    environment:
+      APP_NAME: "${APP_NAME:-Presentismo UPSRA}"
+      APP_ENV: "${APP_ENV:-local}"
+      APP_DEBUG: "${APP_DEBUG:-true}"
+      APP_KEY: "${APP_KEY}"
+      APP_TIMEZONE: "${APP_TIMEZONE:-America/Argentina/Buenos_Aires}"
+      APP_LOCALE: "${APP_LOCALE:-es}"
+      DB_CONNECTION: "${DB_CONNECTION:-pgsql}"
+      DB_HOST: "${DB_HOST:-traccar-db}"
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_DATABASE: "${DB_DATABASE:-presentismo}"
+      DB_USERNAME: "${DB_USERNAME:-postgres}"
+      DB_PASSWORD: "${DB_PASSWORD}"
+      DB_SCHEMA: "${DB_SCHEMA:-public}"
+      REDIS_HOST: redis
+      REDIS_PASSWORD: "null"
+      REDIS_PORT: 6379
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - presentismo_network
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+volumes:
+  redis_data:
+    driver: local
+
+networks:
+  presentismo_network:
+    driver: bridge

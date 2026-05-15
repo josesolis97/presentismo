@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\CategoriaIndumentaria;
+use App\Enums\CondicionIndumentaria;
 use App\Filament\Resources\IndumentariaResource\Pages;
 use App\Models\Indumentaria;
 use Filament\Forms\Components\FileUpload;
@@ -47,6 +48,11 @@ class IndumentariaResource extends Resource
                 Select::make('categoria')
                     ->label('Categoría')
                     ->options(CategoriaIndumentaria::class)
+                    ->required(),
+                Select::make('condicion')
+                    ->label('Condición')
+                    ->options(CondicionIndumentaria::class)
+                    ->default('nuevo')
                     ->required(),
                 Textarea::make('descripcion')
                     ->label('Descripción')
@@ -103,9 +109,14 @@ class IndumentariaResource extends Resource
                     ->label('Artículo')
                     ->searchable()
                     ->sortable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->url(fn (Indumentaria $record): string => IndumentariaResource::getUrl('edit', ['record' => $record]), shouldOpenInNewTab: true),
                 TextColumn::make('categoria')
                     ->label('Categoría')
+                    ->badge()
+                    ->sortable(),
+                TextColumn::make('condicion')
+                    ->label('Condición')
                     ->badge()
                     ->sortable(),
                 TextColumn::make('talla')
@@ -131,6 +142,9 @@ class IndumentariaResource extends Resource
                 SelectFilter::make('categoria')
                     ->label('Categoría')
                     ->options(CategoriaIndumentaria::class),
+                SelectFilter::make('condicion')
+                    ->label('Condición')
+                    ->options(CondicionIndumentaria::class),
                 TernaryFilter::make('activo')
                     ->label('Estado')
                     ->trueLabel('Solo activos')

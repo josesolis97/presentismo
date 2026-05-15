@@ -29,10 +29,13 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->favicon(asset('favicon.ico'))
+            ->brandLogo(asset('images/logo-cas.svg'))
+            ->brandName('CAS Tecnología')
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::Blue,
             ])
-            ->darkMode(false)
+            ->darkMode('toggle')
+            ->topNavigation(false)
             ->navigationGroups([
                 'Turnos',
                 'Recursos Humanos',

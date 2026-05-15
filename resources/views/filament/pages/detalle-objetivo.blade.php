@@ -1,34 +1,38 @@
 <x-filament-panels::page>
 <style>
 .do-topbar   { display:flex; align-items:center; gap:12px; margin-bottom:1.1rem; flex-wrap:wrap; }
-.do-sel      { flex:1; min-width:220px; border:1px solid #d1d5db; border-radius:.5rem; padding:8px 10px; font-size:.88rem; background:#fff; }
-.do-sel:focus{ outline:none; box-shadow:0 0 0 2px #3b82f6; }
+.do-sel      { flex:1; min-width:220px; border:1px solid var(--border-color); border-radius:.5rem; padding:8px 10px; font-size:.88rem; background:var(--bg-card); color:var(--text-primary); }
+.do-sel:focus{ outline:none; box-shadow:0 0 0 2px var(--border-focus); }
 .do-nav      { display:flex; align-items:center; gap:8px; flex-shrink:0; }
-.do-mes      { font-size:1rem; font-weight:700; color:#1f2937; min-width:140px; text-align:center; }
+.do-mes      { font-size:1rem; font-weight:700; color:var(--text-primary); min-width:140px; text-align:center; }
 /* Card objetivo */
-.do-card     { border-radius:.65rem; border:1px solid #bfdbfe; background:#eff6ff; padding:13px 18px; margin-bottom:1rem; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
-.do-card-name{ font-size:1.05rem; font-weight:700; color:#1e40af; }
-.do-badge    { display:inline-flex; align-items:center; padding:2px 9px; border-radius:999px; background:#dbeafe; color:#1d4ed8; font-size:.76rem; font-weight:600; }
+.do-card     { border-radius:.65rem; border:1px solid var(--border-color); background:var(--bg-card); padding:13px 18px; margin-bottom:1rem; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.do-card-name{ font-size:1.05rem; font-weight:700; color:var(--color-primary); }
+.do-badge    { display:inline-flex; align-items:center; padding:2px 9px; border-radius:999px; background:rgba(59, 130, 246, 0.15); color:#2563eb; font-size:.76rem; font-weight:600; }
 /* Stats globales */
 .do-stats    { display:grid; grid-template-columns:repeat(auto-fit,minmax(100px,1fr)); gap:8px; margin-bottom:1rem; }
-.do-stat     { border-radius:.6rem; border:1px solid #e5e7eb; background:#fff; padding:10px 12px; text-align:center; }
-.do-stat-val { font-size:1.25rem; font-weight:700; color:#1f2937; line-height:1.1; }
-.do-stat-lbl { font-size:.65rem; color:#6b7280; text-transform:uppercase; font-weight:600; margin-top:2px; }
-.do-stat.blue  { border-color:#bfdbfe; background:#eff6ff; }
-.do-stat.green { border-color:#bbf7d0; background:#f0fdf4; }
-.do-stat.red   { border-color:#fecaca; background:#fff1f2; }
-.do-stat.amber { border-color:#fde68a; background:#fffbeb; }
+.do-stat     { border-radius:.6rem; border:1px solid var(--border-color); background:var(--bg-card); padding:10px 12px; text-align:center; }
+.do-stat-val { font-size:1.25rem; font-weight:700; color:var(--text-primary); line-height:1.1; }
+.do-stat-lbl { font-size:.65rem; color:var(--text-muted); text-transform:uppercase; font-weight:600; margin-top:2px; }
+.do-stat.blue  { border-color:rgba(59, 130, 246, 0.3); background:rgba(59, 130, 246, 0.08); }
+.do-stat.green { border-color:rgba(34, 197, 94, 0.3); background:rgba(34, 197, 94, 0.08); }
+.do-stat.red   { border-color:rgba(239, 68, 68, 0.3); background:rgba(239, 68, 68, 0.08); }
+.do-stat.amber { border-color:rgba(245, 158, 11, 0.3); background:rgba(245, 158, 11, 0.08); }
 /* Tabla empleados */
 .do-table    { width:100%; border-collapse:collapse; font-size:.82rem; }
-.do-table th { padding:7px 12px; text-align:left; font-size:.67rem; text-transform:uppercase; color:#9ca3af; font-weight:700; background:#f9fafb; border-bottom:2px solid #f3f4f6; white-space:nowrap; }
-.do-table td { padding:7px 12px; border-top:1px solid #f3f4f6; vertical-align:middle; }
-.do-table tr:hover td { background:#f9fafb; }
-.do-table tr.fer-emp td { background:#fff7ed; }
+.do-table th { padding:7px 12px; text-align:left; font-size:.67rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; background:var(--bg-header); border-bottom:2px solid var(--border-light); white-space:nowrap; }
+.do-table td { padding:7px 12px; border-top:1px solid var(--border-light); vertical-align:middle; color:var(--text-secondary); }
+.do-table tr:hover td { background:var(--bg-hover); }
+.do-table tr.fer-emp td { background:rgba(239, 68, 68, 0.08); }
 .badge       { display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:999px; font-size:.72rem; font-weight:600; }
-.badge-prog  { background:#dbeafe; color:#1d4ed8; }
-.badge-aplic { background:#dcfce7; color:#15803d; }
-.badge-fer   { background:#ffedd5; color:#c2410c; }
-.badge-red   { background:#fee2e2; color:#dc2626; }
+.badge-prog  { background:rgba(59, 130, 246, 0.15); color:#2563eb; }
+.badge-aplic { background:rgba(34, 197, 94, 0.15); color:#16a34a; }
+.badge-fer   { background:rgba(239, 68, 68, 0.15); color:#c2410c; }
+.badge-red   { background:rgba(239, 68, 68, 0.15); color:#dc2626; }
+.dark .badge-prog  { background:rgba(59, 130, 246, 0.2); color:#93c5fd; }
+.dark .badge-aplic { background:rgba(34, 197, 94, 0.2); color:#86efac; }
+.dark .badge-fer   { background:rgba(239, 68, 68, 0.2); color:#fca5a5; }
+.dark .badge-red   { background:rgba(239, 68, 68, 0.2); color:#fca5a5; }
 </style>
 
 @php

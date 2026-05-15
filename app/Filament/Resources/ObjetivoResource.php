@@ -146,7 +146,8 @@ class ObjetivoResource extends Resource
                 TextColumn::make('nombre')
                     ->label('Objetivo')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->url(fn ($record) => ObjetivoResource::getUrl('edit', ['record' => $record]), shouldOpenInNewTab: true),
                 TextColumn::make('empresa')
                     ->label('Empresa')
                     ->searchable()

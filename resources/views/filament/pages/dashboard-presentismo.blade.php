@@ -1,55 +1,69 @@
 <x-filament-panels::page>
 <style>
 /* ── Cards ─────────────────────────────────────────────── */
-.dp-card          { background:#fff;border-radius:.75rem;border:1px solid #e5e7eb;padding:1rem 1.25rem;display:flex;flex-direction:column;gap:.2rem;transition:box-shadow .15s; }
+.dp-card          { background:var(--bg-card);border-radius:.75rem;border:1px solid var(--border-color);padding:1rem 1.25rem;display:flex;flex-direction:column;gap:.2rem;transition:box-shadow .15s; }
 .dp-card:hover    { box-shadow:0 2px 8px rgba(0,0,0,.07); }
 .dp-card-val      { font-size:2rem;font-weight:700;line-height:1.1; }
-.dp-card-lbl      { font-size:.75rem;color:#6b7280;font-weight:500;text-transform:uppercase;letter-spacing:.03em; }
-.dp-card-sub      { font-size:.72rem;color:#9ca3af;margin-top:.1rem; }
+.dp-card-lbl      { font-size:.75rem;color:var(--text-muted);font-weight:500;text-transform:uppercase;letter-spacing:.03em; }
+.dp-card-sub      { font-size:.72rem;color:var(--text-placeholder);margin-top:.1rem; }
 
 /* ── Tabs ───────────────────────────────────────────────── */
 .tab-bar          { display:flex;gap:.375rem;flex-wrap:wrap; }
-.tab-btn          { padding:5px 14px;border-radius:9999px;font-size:.8rem;font-weight:500;cursor:pointer;border:1px solid #e5e7eb;background:#fff;color:#374151;transition:all .15s;white-space:nowrap; }
-.tab-btn:hover:not(.active) { background:#f3f4f6; }
-.tab-btn.t-todos      { }
-.tab-btn.t-todos.active      { background:#1e3a5f;color:#fff;border-color:#1e3a5f; }
-.tab-btn.t-presente.active   { background:#16a34a;color:#fff;border-color:#16a34a; }
-.tab-btn.t-vacaciones.active { background:#0d9488;color:#fff;border-color:#0d9488; }
-.tab-btn.t-licencia.active   { background:#2563eb;color:#fff;border-color:#2563eb; }
-.tab-btn.t-ausente.active    { background:#dc2626;color:#fff;border-color:#dc2626; }
-.tab-btn.t-sin_fichar.active { background:#6b7280;color:#fff;border-color:#6b7280; }
+.tab-btn          { padding:5px 14px;border-radius:9999px;font-size:.8rem;font-weight:500;cursor:pointer;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-secondary);transition:all .15s;white-space:nowrap; }
+.tab-btn:hover:not(.active) { background:var(--bg-hover); }
+.tab-btn.t-todos.active      { background:var(--color-primary);color:#fff;border-color:var(--color-primary); }
+.tab-btn.t-presente.active   { background:var(--color-success);border-color:var(--color-success);color:#fff; }
+.tab-btn.t-vacaciones.active { background:#0d9488;border-color:#0d9488;color:#fff; }
+.tab-btn.t-licencia.active   { background:var(--color-info);border-color:var(--color-info);color:#fff; }
+.tab-btn.t-ausente.active    { background:var(--color-danger);border-color:var(--color-danger);color:#fff; }
+.tab-btn.t-sin_fichar.active { background:var(--text-muted);border-color:var(--text-muted);color:#fff; }
 
 /* ── Tabla ─────────────────────────────────────────────── */
 .dp-table         { width:100%;border-collapse:collapse;font-size:.84rem; }
-.dp-table th      { background:#1e3a5f;color:#fff;padding:8px 12px;text-align:left;font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em; }
+.dp-table th      { background:var(--color-primary);color:#fff;padding:8px 12px;text-align:left;font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em; }
 .dp-table th.tc   { text-align:center; }
-.dp-table td      { padding:7px 12px;border-bottom:1px solid #f3f4f6;color:#374151;vertical-align:middle; }
+.dp-table td      { padding:7px 12px;border-bottom:1px solid var(--border-light);color:var(--text-secondary);vertical-align:middle; }
 .dp-table td.tc   { text-align:center; }
 
 /* Filas por tipo */
-.dp-table tr.r-presente   td { background:#f0fdf4; }
-.dp-table tr.r-vacaciones td { background:#f0fdfa; }
-.dp-table tr.r-licencia   td { background:#eff6ff; }
-.dp-table tr.r-ausente    td { background:#fef2f2; }
-.dp-table tr.r-sin_fichar td { background:#f9fafb;color:#9ca3af; }
-.dp-table tr.r-tardanza   td { background:#fffbeb; }
-.dp-table tr:hover td        { filter:brightness(.97); }
+.dp-table tr.r-presente   td { background:rgba(34, 197, 94, 0.08); }
+.dp-table tr.r-vacaciones td { background:rgba(13, 148, 136, 0.08); }
+.dp-table tr.r-licencia   td { background:rgba(37, 99, 235, 0.08); }
+.dp-table tr.r-ausente    td { background:rgba(239, 68, 68, 0.08); }
+.dp-table tr.r-sin_fichar td { background:var(--bg-hover);color:var(--text-placeholder); }
+.dp-table tr.r-tardanza   td { background:rgba(217, 119, 6, 0.08); }
+.dp-table tr:hover td        { filter:brightness(0.97); }
+.dark .dp-table tr:hover td  { filter:brightness(1.05); }
 
 /* Separador de grupo */
-.dp-table tr.grupo-sep td { background:#f1f5f9;font-size:.72rem;font-weight:700;color:#64748b;padding:5px 12px;letter-spacing:.06em;text-transform:uppercase;border-bottom:none; }
+.dp-table tr.grupo-sep td { background:var(--bg-header);font-size:.72rem;font-weight:700;color:var(--text-muted);padding:5px 12px;letter-spacing:.06em;text-transform:uppercase;border-bottom:none; }
 
 /* ── Badges ─────────────────────────────────────────────── */
 .badge            { display:inline-flex;align-items:center;gap:3px;padding:2px 9px;border-radius:9999px;font-size:.74rem;font-weight:600;white-space:nowrap; }
-.b-presente       { background:#dcfce7;color:#166534; }
-.b-vacaciones     { background:#ccfbf1;color:#0f766e; }
-.b-licencia       { background:#dbeafe;color:#1d4ed8; }
-.b-ausente        { background:#fee2e2;color:#991b1b; }
-.b-sin            { background:#f3f4f6;color:#6b7280; }
-.b-tardanza       { background:#fef9c3;color:#92400e; }
+.b-presente       { background:rgba(34, 197, 94, 0.2);color:#166534; }
+.b-vacaciones     { background:rgba(20, 184, 166, 0.2);color:#0f766e; }
+.b-licencia       { background:rgba(59, 130, 246, 0.2);color:#1d4ed8; }
+.b-ausente        { background:rgba(239, 68, 68, 0.2);color:#991b1b; }
+.b-sin            { background:var(--bg-header);color:var(--text-muted); }
+.b-tardanza       { background:rgba(245, 158, 11, 0.2);color:#92400e; }
 
 /* ── Misc ───────────────────────────────────────────────── */
-.filter-input     { border:1px solid #d1d5db;border-radius:.5rem;padding:5px 10px;font-size:.85rem;background:#fff;color:#374151;outline:none; }
-.filter-input:focus { border-color:#6366f1;box-shadow:0 0 0 2px rgba(99,102,241,.2); }
+.filter-input     { border:1px solid var(--border-color);border-radius:.5rem;padding:5px 10px;font-size:.85rem;background:var(--bg-card);color:var(--text-primary);outline:none; }
+.filter-input:focus { border-color:var(--border-focus);box-shadow:0 0 0 2px rgba(59, 130, 246, 0.2); }
+
+/* Dark mode overrides */
+.dark .dp-card { background:var(--bg-card);border-color:var(--border-color); }
+.dark .b-presente { background:rgba(34, 197, 94, 0.2);color:#86efac; }
+.dark .b-vacaciones { background:rgba(20, 184, 166, 0.2);color:#5eead4; }
+.dark .b-licencia { background:rgba(59, 130, 246, 0.2);color:#93c5fd; }
+.dark .b-ausente { background:rgba(239, 68, 68, 0.2);color:#fca5a5; }
+.dark .b-sin { background:rgba(100, 116, 139, 0.3);color:#cbd5e1; }
+.dark .b-tardanza { background:rgba(245, 158, 11, 0.2);color:#fcd34d; }
+.dark .dp-table tr.r-presente td { background:rgba(34, 197, 94, 0.15); }
+.dark .dp-table tr.r-vacaciones td { background:rgba(20, 184, 166, 0.15); }
+.dark .dp-table tr.r-licencia td { background:rgba(59, 130, 246, 0.15); }
+.dark .dp-table tr.r-ausente td { background:rgba(239, 68, 68, 0.15); }
+.dark .dp-table tr.r-tardanza td { background:rgba(245, 158, 11, 0.15); }
 </style>
 
 @php

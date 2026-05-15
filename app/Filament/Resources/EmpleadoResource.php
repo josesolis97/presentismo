@@ -268,7 +268,8 @@ class EmpleadoResource extends Resource
                     ->label('Apellido')
                     ->searchable()
                     ->sortable()
-                    ->formatStateUsing(fn ($state) => strtoupper($state)),
+                    ->formatStateUsing(fn ($state) => strtoupper($state))
+                    ->url(fn ($record) => EmpleadoResource::getUrl('edit', ['record' => $record]), shouldOpenInNewTab: true),
                 TextColumn::make('nombre')
                     ->label('Nombre')
                     ->searchable()

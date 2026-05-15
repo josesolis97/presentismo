@@ -151,7 +151,8 @@ class AusenciaResource extends Resource
                             ->orWhere('nombre',   'ilike', "%{$search}%")
                         );
                     })
-                    ->sortable(),
+                    ->sortable()
+                    ->url(fn ($record) => AusenciaResource::getUrl('view', ['record' => $record]), shouldOpenInNewTab: true),
 
                 TextColumn::make('tipo')
                     ->label('Tipo')

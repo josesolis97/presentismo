@@ -178,6 +178,7 @@ table.cargo td.vencido { color: #dc2626; font-weight: 700; }
                     <th>#</th>
                     <th>Artículo</th>
                     <th>Categoría</th>
+                    <th>Condición</th>
                     <th>Talla</th>
                     <th class="center">Cant.</th>
                     <th class="center">Fecha Entrega</th>
@@ -195,6 +196,13 @@ table.cargo td.vencido { color: #dc2626; font-weight: 700; }
                     <td class="center">{{ $i + 1 }}</td>
                     <td><strong>{{ $entrega->indumentaria->nombre }}</strong></td>
                     <td>{{ $entrega->indumentaria->categoria->getLabel() }}</td>
+                    <td class="center">
+                        @if($entrega->indumentaria->condicion->value === 'nuevo')
+                            <span style="color:#16a34a;font-weight:700;">Nuevo</span>
+                        @else
+                            <span style="color:#d97706;font-weight:700;">Usado</span>
+                        @endif
+                    </td>
                     <td class="center">{{ $entrega->indumentaria->talla ?: '—' }}</td>
                     <td class="center">{{ $entrega->cantidad }}</td>
                     <td class="center">{{ $entrega->fecha_entrega->format('d/m/Y') }}</td>

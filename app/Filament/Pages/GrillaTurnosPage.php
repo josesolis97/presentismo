@@ -88,10 +88,21 @@ class GrillaTurnosPage extends Page
         $guardadas    = 0;
         $omitidas     = 0;
         $reemplazadas = 0;
+        $francos      = 0;
         $warnings     = [];
 
         try {
-            DB::transaction(function () use (&$guardadas, &$omitidas, &$reemplazadas, &$warnings) {
+            DB::transaction(function () use (&$guardadas, &$omitidas, &$reemplazadas, &$francos, &$warnings) {
+                $turnoFranco = Turno::where('tipo_turno', 'franco')->first();
+
+                // Todos los días del mes para calcular los no seleccionados
+                $primeroDiaMes = Carbon::create($this->anio, $this->mes, 1);
+                $todosLosDias  = [];
+                for ($d = $primeroDiaMes->copy(); $d->month === $this->mes; $d->addDay()) {
+                    $todosLosDias[] = $d->toDateString();
+                }
+                $diasNoSeleccionados = array_diff($todosLosDias, $this->diasSeleccionados);
+
                 foreach ($this->filas as $fila) {
                     $empId      = $fila['empleado_id']  !== '' ? (int) $fila['empleado_id']  : null;
                     $turnoId    = $fila['turno_id']      !== '' ? (int) $fila['turno_id']      : null;
@@ -99,6 +110,7 @@ class GrillaTurnosPage extends Page
 
                     if (! $empId || ! $turnoId) { $omitidas++; continue; }
 
+                    // Días seleccionados → turno asignado
                     foreach ($this->diasSeleccionados as $fecha) {
                         $prog = ProgramacionTurno::where('empleado_id', $empId)
                             ->where('fecha', $fecha)
@@ -125,6 +137,48 @@ class GrillaTurnosPage extends Page
                             $guardadas++;
                         }
                     }
+
+                    // Días NO seleccionados → Franco (solo si no existe programación ni ausencia)
+                    if ($turnoFranco) {
+                        // Días con ausencia activa para este empleado en el mes
+                        $diasConAusencia = \App\Models\Ausencia::where('empleado_id', $empId)
+                            ->where('fecha_inicio', '<=', $primeroDiaMes->copy()->endOfMonth()->toDateString())
+                            ->where('fecha_fin',    '>=', $primeroDiaMes->toDateString())
+                            ->where('estado', '!=', 'rechazado')
+                            ->get(['fecha_inicio', 'fecha_fin'])
+                            ->flatMap(function ($aus) {
+                                $dias = [];
+                                $cursor = Carbon::parse($aus->fecha_inicio);
+                                $fin    = Carbon::parse($aus->fecha_fin);
+                                while ($cursor->lte($fin)) {
+                                    $dias[] = $cursor->toDateString();
+                                    $cursor->addDay();
+                                }
+                                return $dias;
+                            })
+                            ->toArray();
+
+                        foreach ($diasNoSeleccionados as $fecha) {
+                            if (in_array($fecha, $diasConAusencia)) continue;
+
+                            $existente = ProgramacionTurno::where('empleado_id', $empId)
+                                ->where('fecha', $fecha)
+                                ->where('estado', '!=', 'cancelado')
+                                ->exists();
+
+                            if (! $existente) {
+                                ProgramacionTurno::create([
+                                    'empleado_id' => $empId,
+                                    'turno_id'    => $turnoFranco->id,
+                                    'objetivo_id' => null,
+                                    'fecha'       => $fecha,
+                                    'estado'      => 'programado',
+                                    'user_id'     => auth()->id(),
+                                ]);
+                                $francos++;
+                            }
+                        }
+                    }
                 }
             });
 
@@ -133,6 +187,7 @@ class GrillaTurnosPage extends Page
             }
 
             $msg = "{$guardadas} asignación(es) nueva(s)";
+            if ($francos)      $msg .= ", {$francos} franco(s) automático(s)";
             if ($reemplazadas) $msg .= ", {$reemplazadas} reemplazada(s)";
             if ($omitidas)     $msg .= ", {$omitidas} fila(s) incompleta(s) omitidas";
 

@@ -191,7 +191,8 @@ class ConvenioResource extends Resource
                     ->label('Convenio')
                     ->searchable()
                     ->sortable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->url(fn ($record) => ConvenioResource::getUrl('edit', ['record' => $record]), shouldOpenInNewTab: true),
 
                 TextColumn::make('descripcion')
                     ->label('Descripción')

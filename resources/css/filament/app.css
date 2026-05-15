@@ -1,0 +1,296 @@
+@import 'tailwindcss';
+
+/* ============================================
+   CAS Tecnologia - Tema Profesional
+   Soporte completo claro/oscuro
+   ============================================ */
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+/* ============================================
+   MODO OSCURO - Filament overrides
+   ============================================ */
+
+.dark {
+    color-scheme: dark;
+}
+
+.dark {
+    --color-primary-50: oklch(0.97 0.02 250);
+    --color-primary-100: oklch(0.93 0.04 250);
+    --color-primary-200: oklch(0.87 0.08 250);
+    --color-primary-300: oklch(0.78 0.12 250);
+    --color-primary-400: oklch(0.67 0.16 250);
+    --color-primary-500: oklch(0.55 0.18 250);
+    --color-primary-600: oklch(0.48 0.18 250);
+    --color-primary-700: oklch(0.40 0.15 250);
+    --color-primary-800: oklch(0.33 0.12 250);
+    --color-primary-900: oklch(0.27 0.09 250);
+    --color-primary-950: oklch(0.18 0.05 250);
+}
+
+/* Textos en modo oscuro */
+.dark,
+.dark body {
+    background-color: #0f172a;
+    color: #e2e8f0;
+}
+
+/* Sidebar oscuro */
+.dark .fi-sidebar {
+    background-color: #1e293b;
+    border-color: #334155;
+}
+
+.dark .fi-sidebar-item {
+    color: #cbd5e1;
+}
+
+.dark .fi-sidebar-item:hover {
+    background-color: #334155;
+    color: #f1f5f9;
+}
+
+.dark .fi-sidebar-group-label {
+    color: #94a3b8;
+}
+
+/* Header oscuro */
+.dark .fi-header {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+}
+
+/* Cards oscuros */
+.dark .fi-card {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+.dark .fi-section {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+/* Inputs oscuros */
+.dark input,
+.dark select,
+.dark textarea {
+    background-color: #334155;
+    border-color: #475569;
+    color: #f1f5f9;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+    color: #94a3b8;
+}
+
+.dark .fi-field-input:focus {
+    border-color: oklch(0.55 0.18 250);
+    box-shadow: 0 0 0 3px oklch(0.55 0.18 250 / 0.3);
+}
+
+/* Labels en oscuro */
+.dark label,
+.dark .fi-label {
+    color: #cbd5e1;
+}
+
+/* Texto en tablas */
+.dark table th,
+.dark .fi-table-header-cell {
+    background-color: #1e293b;
+    color: #cbd5e1;
+}
+
+.dark table td,
+.dark .fi-table-cell {
+    color: #e2e8f0;
+    border-color: #334155;
+}
+
+.dark table tr:hover td {
+    background-color: #334155;
+}
+
+/* Badges en oscuro */
+.dark .fi-badge {
+    color: #f1f5f9;
+}
+
+/* Botones */
+.dark .fi-btn-primary {
+    background-color: oklch(0.55 0.18 250);
+    color: #ffffff;
+}
+
+.dark .fi-btn-secondary {
+    background-color: #334155;
+    color: #f1f5f9;
+    border-color: #475569;
+}
+
+.dark .fi-btn-secondary:hover {
+    background-color: #475569;
+}
+
+/* Dropdowns y modales */
+.dark .fi-dropdown-panel {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+.dark .fi-modal {
+    background-color: #1e293b;
+    color: #e2e8f0;
+}
+
+/* Navegación superior */
+.dark .fi-topbar {
+    background-color: #1e293b;
+    border-color: #334155;
+}
+
+/* Stats widgets */
+.dark .fi-widget {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+/* Filtros */
+.dark .fi-filter-pill {
+    background-color: #334155;
+    color: #f1f5f9;
+}
+
+/* Paginación */
+.dark .fi-pagination-item {
+    background-color: #334155;
+    color: #e2e8f0;
+}
+
+.dark .fi-pagination-item:hover {
+    background-color: #475569;
+}
+
+/* Textos específicos que pueden quedar negros */
+.dark p,
+.dark span,
+.dark div,
+.dark strong,
+.dark a {
+    color: inherit;
+}
+
+/* Placeholder inputs */
+.dark [type="text"],
+.dark [type="email"],
+.dark [type="password"],
+.dark [type="number"],
+.dark [type="search"],
+.dark [type="tel"],
+.dark [type="url"],
+.dark textarea,
+.dark select {
+    background-color: #334155;
+    border-color: #475569;
+    color: #f1f5f9;
+}
+
+.dark select option {
+    background-color: #1e293b;
+    color: #f1f5f9;
+}
+
+/* Checkbox y radio */
+.dark [type="checkbox"],
+.dark [type="radio"] {
+    accent-color: oklch(0.55 0.18 250);
+}
+
+/* Toast notifications */
+.dark .fi-toast {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+/* Errors y warnings */
+.dark .fi-field-error {
+    color: #fca5a5;
+}
+
+/* Scrollbar oscuro */
+.dark ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.dark ::-webkit-scrollbar-track {
+    background: #1e293b;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+    background: #475569;
+    border-radius: 4px;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+    background: #64748b;
+}
+
+/* Logo/Brand en oscuro */
+.dark .fi-logo {
+    filter: brightness(0) invert(1);
+}
+
+/* Page content */
+.dark .fi-content {
+    background-color: #0f172a;
+}
+
+/* Form sections */
+.dark .fi-section-title {
+    color: #f1f5f9;
+}
+
+.dark .fi-section-description {
+    color: #94a3b8;
+}
+
+/* Action group */
+.dark .fi-actions-trigger {
+    background-color: #334155;
+    color: #f1f5f9;
+}
+
+/* Tabs */
+.dark .fi-tabs-item {
+    color: #94a3b8;
+}
+
+.dark .fi-tabs-item:hover {
+    color: #e2e8f0;
+    background-color: #334155;
+}
+
+.dark .fi-tabs-item-active {
+    color: #f1f5f9;
+    background-color: oklch(0.55 0.18 250);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .dark .fi-sidebar {
+        background-color: #1e293b;
+    }
+}

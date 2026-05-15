@@ -1,12 +1,12 @@
 <x-filament-panels::page>
 <style>
 .cm-table       { width:100%; border-collapse:collapse; font-size:.875rem; }
-.cm-table th    { background:#f3f4f6; padding:8px 12px; text-align:left; font-weight:600; color:#374151; border-bottom:2px solid #e5e7eb; }
-.cm-table td    { padding:8px 12px; border-bottom:1px solid #f3f4f6; color:#374151; }
-.cm-table tr:hover td { background:#fafafa; }
-.badge-cerrado  { display:inline-flex;align-items:center;gap:4px;background:#fef2f2;color:#b91c1c;padding:2px 10px;border-radius:9999px;font-size:.78rem;font-weight:600; }
-.badge-abierto  { display:inline-flex;align-items:center;gap:4px;background:#f0fdf4;color:#15803d;padding:2px 10px;border-radius:9999px;font-size:.78rem;font-weight:600; }
-.badge-reabierto{ display:inline-flex;align-items:center;gap:4px;background:#fffbeb;color:#b45309;padding:2px 10px;border-radius:9999px;font-size:.78rem;font-weight:600; }
+.cm-table th    { background:var(--bg-header); padding:8px 12px; text-align:left; font-weight:600; color:var(--text-secondary); border-bottom:2px solid var(--border-color); }
+.cm-table td    { padding:8px 12px; border-bottom:1px solid var(--border-light); color:var(--text-secondary); }
+.cm-table tr:hover td { background:var(--bg-hover); }
+.badge-cerrado  { display:inline-flex;align-items:center;gap:4px;background:rgba(239,68,68,0.15);color:#dc2626;padding:2px 10px;border-radius:9999px;font-size:.78rem;font-weight:600; }
+.badge-abierto  { display:inline-flex;align-items:center;gap:4px;background:rgba(34,197,94,0.15);color:#16a34a;padding:2px 10px;border-radius:9999px;font-size:.78rem;font-weight:600; }
+.badge-reabierto{ display:inline-flex;align-items:center;gap:4px;background:rgba(245,158,11,0.15);color:#d97706;padding:2px 10px;border-radius:9999px;font-size:.78rem;font-weight:600; }
 .btn-sm         { display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:6px;font-size:.8rem;font-weight:500;cursor:pointer;border:1px solid transparent;transition:all .15s; }
 .btn-cerrar     { background:#ef4444;color:#fff;border-color:#ef4444; }
 .btn-cerrar:hover { background:#dc2626; }
@@ -16,29 +16,29 @@
 .btn-export:hover { background:#15803d; }
 .btn-reabrir    { background:#f59e0b;color:#fff;border-color:#f59e0b; }
 .btn-reabrir:hover { background:#d97706; }
-.btn-gray       { background:#f3f4f6;color:#374151;border-color:#e5e7eb; }
-.btn-gray:hover { background:#e5e7eb; }
+.btn-gray       { background:var(--bg-header);color:var(--text-secondary);border-color:var(--border-color); }
+.btn-gray:hover { background:var(--bg-hover); }
 .modal-overlay  { position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;display:flex;align-items:center;justify-content:center; }
-.modal-box      { background:#fff;border-radius:1rem;padding:1.5rem;width:100%;max-width:960px;max-height:85vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2); }
-.modal-title    { font-size:1.1rem;font-weight:700;color:#1f2937;margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center; }
+.modal-box      { background:var(--bg-card);border-radius:1rem;padding:1.5rem;width:100%;max-width:960px;max-height:85vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.2); }
+.modal-title    { font-size:1.1rem;font-weight:700;color:var(--text-primary);margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center; }
 .res-table      { width:100%;border-collapse:collapse;font-size:.82rem; }
-.res-table th   { background:#1e3a5f;color:#fff;padding:7px 10px;text-align:center;font-weight:600; }
-.res-table td   { padding:6px 10px;border-bottom:1px solid #f3f4f6;text-align:center; }
+.res-table th   { background:var(--color-primary);color:#fff;padding:7px 10px;text-align:center;font-weight:600; }
+.res-table td   { padding:6px 10px;border-bottom:1px solid var(--border-light);text-align:center;color:var(--text-secondary); }
 .res-table td:nth-child(1),
 .res-table td:nth-child(2),
 .res-table td:nth-child(3) { text-align:left; }
-.res-table tr:hover td { background:#f9fafb; }
+.res-table tr:hover td { background:var(--bg-hover); }
 .reabrir-form   { margin-top:.75rem;display:flex;flex-direction:column;gap:.5rem; }
-.reabrir-form textarea { border:1px solid #e5e7eb;border-radius:.5rem;padding:.5rem;font-size:.85rem;width:100%; }
+.reabrir-form textarea { border:1px solid var(--border-color);border-radius:.5rem;padding:.5rem;font-size:.85rem;width:100%;background:var(--bg-card);color:var(--text-primary); }
 </style>
 
 <div class="space-y-6">
 
     {{-- TABLA DE MESES --}}
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-            <h2 class="font-semibold text-gray-800 text-base">Estado de Meses</h2>
-            <span class="text-xs text-gray-400">Últimos 24 meses</span>
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden" style="background:var(--bg-card);border-color:var(--border-color);">
+        <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color:var(--border-light);">
+            <h2 class="font-semibold text-base" style="color:var(--text-primary);">Estado de Meses</h2>
+            <span class="text-xs" style="color:var(--text-placeholder);">Últimos 24 meses</span>
         </div>
         <table class="cm-table">
             <thead>

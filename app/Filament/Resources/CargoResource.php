@@ -45,7 +45,8 @@ class CargoResource extends Resource
                 TextColumn::make('nombre')
                     ->label('Categoría')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->url(fn ($record) => CargoResource::getUrl('edit', ['record' => $record]), shouldOpenInNewTab: true),
                 TextColumn::make('empleados_count')
                     ->label('Empleados')
                     ->counts('empleados')

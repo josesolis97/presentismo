@@ -10,6 +10,7 @@ use App\Models\ProgramacionTurno;
 use App\Models\Sector;
 use Carbon\Carbon;
 use Filament\Pages\Page;
+use Livewire\Attributes\Url;
 
 class DashboardPresentismoPage extends Page
 {
@@ -19,8 +20,11 @@ class DashboardPresentismoPage extends Page
     protected static ?string                 $title           = 'Presentismo Diario';
     protected string                         $view            = 'filament.pages.dashboard-presentismo';
 
+    #[Url]
     public string $fecha  = '';
+    #[Url]
     public string $filtro = 'todos';
+    #[Url]
     public string $sector = '';
 
     /** Cache interno del día para no re-calcular en el mismo request */
@@ -39,6 +43,8 @@ class DashboardPresentismoPage extends Page
         'licencia'   => 2,
         'ausente'    => 3,
         'sin_fichar' => 4,
+        'franco'     => 5,
+        'sin_turno'  => 6,
     ];
 
     private static array $licenciasEstado = [
@@ -73,20 +79,20 @@ class DashboardPresentismoPage extends Page
 
         $progs = ProgramacionTurno::where('fecha', $fecha)
             ->where('estado', '!=', 'cancelado')
-            ->with(['empleado.sector', 'turno'])
+            ->with(['empleado.sector', 'turno', 'objetivo'])
             ->get()
             ->keyBy('empleado_id');
 
         $fichadas = Fichada::whereDate('fecha', $fecha)
             ->where('estado_registro', 'activo')
-            ->with('empleado.sector')
+            ->with(['empleado.sector', 'empleado.objetivo', 'empleado.turno'])
             ->get()
             ->keyBy('empleado_id');
 
         $ausencias = Ausencia::where('fecha_inicio', '<=', $fecha)
             ->where('fecha_fin', '>=', $fecha)
             ->where(fn ($q) => $q->where('estado', '!=', 'rechazado')->orWhereNull('estado'))
-            ->with('empleado.sector')
+            ->with(['empleado.sector', 'empleado.objetivo', 'empleado.turno'])
             ->get()
             ->keyBy('empleado_id');
 
@@ -108,7 +114,11 @@ class DashboardPresentismoPage extends Page
             // Filtro de sector
             if ($this->sector && (string) $emp->sectorId !== (string) $this->sector) continue;
 
-            [$tipo, $subtipo] = $this->resolverTipo($fichada, $aus);
+            if ($prog?->turno?->tipo_turno === 'franco') {
+                [$tipo, $subtipo] = ['franco', 'Franco'];
+            } else {
+                [$tipo, $subtipo] = $this->resolverTipo($fichada, $aus);
+            }
 
             $filas[] = [
                 'empleado_id'  => $empId,
@@ -116,9 +126,12 @@ class DashboardPresentismoPage extends Page
                 'apellido'     => $emp->apellido,
                 'nombre'       => $emp->nombre,
                 'sector'       => $emp->sector?->nombre ?? '—',
-                'turno'        => $prog?->turno?->nombre ?? '—',
-                'hora_entrada' => $prog?->turno?->hora_entrada ? substr($prog->turno->hora_entrada, 0, 5) : null,
-                'hora_salida'  => $prog?->turno?->hora_salida  ? substr($prog->turno->hora_salida,  0, 5) : null,
+                'objetivo'     => $prog?->objetivo?->nombre ?? $emp->objetivo?->nombre ?? '—',
+                'turno'        => $prog?->turno?->nombre ?? $emp->turno?->nombre ?? '—',
+                'hora_entrada' => ($prog?->turno ?? $emp->turno)?->hora_entrada
+                                    ? substr(($prog?->turno ?? $emp->turno)->hora_entrada, 0, 5) : null,
+                'hora_salida'  => ($prog?->turno ?? $emp->turno)?->hora_salida
+                                    ? substr(($prog?->turno ?? $emp->turno)->hora_salida,  0, 5) : null,
                 'tipo'         => $tipo,
                 'subtipo'      => $subtipo,
                 'tardanza'     => $fichada?->minutos_tardanza ?? 0,
@@ -126,6 +139,40 @@ class DashboardPresentismoPage extends Page
                 'observacion'  => $fichada?->observacion ?? $aus?->motivo ?? '',
             ];
         }
+
+        // Empleados activos sin ningún registro hoy
+        $empIdsArray = $empIds->toArray();
+        Empleado::where('activo', true)
+            ->whereNotIn('id', $empIdsArray)
+            ->with(['sector', 'turno', 'objetivo'])
+            ->orderBy('apellido')
+            ->get()
+            ->each(function (Empleado $emp) use (&$filas) {
+                if ($this->sector && (string) $emp->sectorId !== (string) $this->sector) return;
+
+                if ($emp->turno && $emp->turno->tipo_turno === 'franco') {
+                    [$tipo, $subtipo] = ['franco', 'Franco'];
+                } else {
+                    [$tipo, $subtipo] = ['sin_turno', 'Sin turno'];
+                }
+
+                $filas[] = [
+                    'empleado_id'  => $emp->id,
+                    'legajo'       => $emp->legajo,
+                    'apellido'     => $emp->apellido,
+                    'nombre'       => $emp->nombre,
+                    'sector'       => $emp->sector?->nombre ?? '—',
+                    'objetivo'     => $emp->objetivo?->nombre ?? '—',
+                    'turno'        => $emp->turno?->nombre ?? '—',
+                    'hora_entrada' => $emp->turno?->hora_entrada ? substr($emp->turno->hora_entrada, 0, 5) : null,
+                    'hora_salida'  => $emp->turno?->hora_salida  ? substr($emp->turno->hora_salida,  0, 5) : null,
+                    'tipo'         => $tipo,
+                    'subtipo'      => $subtipo,
+                    'tardanza'     => 0,
+                    'justificado'  => false,
+                    'observacion'  => '',
+                ];
+            });
 
         // Ordenar: por grupo de tipo, luego por apellido
         usort($filas, function ($a, $b) {
@@ -210,6 +257,8 @@ class DashboardPresentismoPage extends Page
         $licencias   = $contar('licencia');
         $ausentes    = $contar('ausente');
         $sinFichar   = $contar('sin_fichar');
+        $francos     = $contar('franco');
+        $sinTurno    = $contar('sin_turno');
         $conTardanza = count(array_filter($todos, fn ($f) => $f['tardanza'] > 0));
 
         $totalActivos = Empleado::where('activo', true)->count();
@@ -219,7 +268,7 @@ class DashboardPresentismoPage extends Page
 
         return compact(
             'totalActivos', 'presentes', 'vacaciones', 'licencias',
-            'ausentes', 'sinFichar', 'conTardanza', 'porcentaje'
+            'ausentes', 'sinFichar', 'francos', 'sinTurno', 'conTardanza', 'porcentaje'
         );
     }
 

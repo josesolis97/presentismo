@@ -57,7 +57,7 @@ class EntregaIndumentariaResource extends Resource
                         Indumentaria::where('activo', true)
                             ->orderBy('nombre')
                             ->get()
-                            ->mapWithKeys(fn ($i) => [$i->id => $i->nombre_completo . ' — Stock: ' . $i->stock_actual])
+                            ->mapWithKeys(fn ($i) => [$i->id => $i->nombre_completo . ' [' . $i->condicion->getLabel() . '] — Stock: ' . $i->stock_actual])
                     )
                     ->searchable()
                     ->required(),
@@ -106,6 +106,10 @@ class EntregaIndumentariaResource extends Resource
                 TextColumn::make('indumentaria.nombre')
                     ->label('Artículo')
                     ->searchable()
+                    ->sortable(),
+                TextColumn::make('indumentaria.condicion')
+                    ->label('Condición')
+                    ->badge()
                     ->sortable(),
                 TextColumn::make('cantidad')
                     ->label('Cant.')

@@ -110,7 +110,8 @@ class FeriadoResource extends Resource
                 TextColumn::make('nombre')
                     ->label('Feriado')
                     ->searchable()
-                    ->wrap(),
+                    ->wrap()
+                    ->url(fn ($record) => FeriadoResource::getUrl('edit', ['record' => $record]), shouldOpenInNewTab: true),
                 TextColumn::make('tipo')
                     ->label('Tipo')
                     ->formatStateUsing(fn (string $state) => self::$tiposOptions[$state] ?? $state)

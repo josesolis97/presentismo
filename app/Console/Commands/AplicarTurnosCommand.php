@@ -41,10 +41,11 @@ class AplicarTurnosCommand extends Command
             ->where('estado', 'programado')
             ->get();
 
-        // En modo --auto: filtrar sólo los turnos cuya hora_entrada ya pasó
+        // En modo --auto: filtrar turnos cuya hora_entrada ya pasó (franco siempre pasa)
         if ($modoAuto) {
             $horaActual     = now()->format('H:i:s');
             $programaciones = $programaciones->filter(function ($prog) use ($horaActual) {
+                if ($prog->turno?->tipo_turno === 'franco') return true;
                 return $prog->turno && $prog->turno->hora_entrada <= $horaActual;
             });
         }
@@ -58,6 +59,13 @@ class AplicarTurnosCommand extends Command
         $omitidas = 0;
 
         foreach ($programaciones as $prog) {
+            // Franco: marcar como aplicado sin crear fichada
+            if ($prog->turno?->tipo_turno === 'franco') {
+                $prog->update(['estado' => 'aplicado']);
+                $this->line("  Franco: {$prog->empleado->apellido}, {$prog->empleado->nombre} — día libre, sin fichada.");
+                continue;
+            }
+
             // Verificar si el mes está cerrado
             if (CierreMensual::esCerrado($prog->fecha)) {
                 $this->warn("  Omitido (mes cerrado): {$prog->empleado->apellido}, {$prog->empleado->nombre} — {$prog->fecha->format('d/m/Y')}");

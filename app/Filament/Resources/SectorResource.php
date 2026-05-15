@@ -45,7 +45,8 @@ class SectorResource extends Resource
                 TextColumn::make('nombre')
                     ->label('Sección')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->url(fn ($record) => SectorResource::getUrl('edit', ['record' => $record]), shouldOpenInNewTab: true),
                 TextColumn::make('empleados_count')
                     ->label('Empleados')
                     ->counts('empleados')
