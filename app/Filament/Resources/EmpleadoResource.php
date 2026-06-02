@@ -56,6 +56,15 @@ class EmpleadoResource extends Resource
                                 ->required()
                                 ->unique(ignoreRecord: true)
                                 ->maxLength(50),
+                            TextInput::make('pin')
+                                ->label('PIN App Móvil')
+                                ->password()
+                                ->revealable()
+                                ->minLength(4)
+                                ->maxLength(6)
+                                ->hint('Dejar vacío para no modificar')
+                                ->dehydrated(fn ($state) => filled($state))
+                                ->columnSpan(1),
                             TextInput::make('nombre')
                                 ->label('Nombre')
                                 ->required()
@@ -258,6 +267,7 @@ class EmpleadoResource extends Resource
     {
         return $table
             ->defaultSort('apellido')
+            ->paginationPageOptions([10, 25, 50, 100])
             ->columns([
                 TextColumn::make('legajo')
                     ->label('Legajo')

@@ -103,6 +103,7 @@ class FichadaResource extends Resource
                 TextColumn::make('fecha')
                     ->label('Fecha')
                     ->date('d/m/Y')
+                    ->description(fn ($record) => ucfirst(\Carbon\Carbon::parse($record->fecha)->locale('es')->isoFormat('dddd')))
                     ->sortable(),
                 TextColumn::make('empleado.apellido')
                     ->label('Apellido')

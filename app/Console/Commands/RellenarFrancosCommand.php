@@ -94,6 +94,7 @@ class RellenarFrancosCommand extends Command
 
             $creados  = 0;
             $insertar = [];
+            $hoy      = now()->toDateString();
 
             foreach ($empleados as $emp) {
                 // Solo empleados con al menos un turno real en el mes
@@ -109,7 +110,7 @@ class RellenarFrancosCommand extends Command
                         'turno_id'    => $turnoFranco->id,
                         'objetivo_id' => null,
                         'fecha'       => $fecha,
-                        'estado'      => 'programado',
+                        'estado'      => $fecha < $hoy ? 'aplicado' : 'programado',
                         'user_id'     => null,
                         'created_at'  => now(),
                         'updated_at'  => now(),

@@ -56,11 +56,10 @@ class FeriadoService
     }
 
     /**
-     * Limpia el cache de feriados (usar al crear/editar/eliminar feriados).
+     * Limpia el cache de una fecha específica.
      */
-    public static function limpiarCache(): void
+    public static function limpiarCache(Carbon $fecha): void
     {
-        // Con cache por clave individual no hay forma de invalidar todo el año
-        // en producción usar redis tags; en desarrollo es suficiente
+        \Illuminate\Support\Facades\Cache::forget("feriado_{$fecha->toDateString()}");
     }
 }

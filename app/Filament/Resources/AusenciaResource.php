@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\AusenciaResource\Pages;
 use App\Models\Ausencia;
 use App\Models\Empleado;
+use App\Models\ProgramacionTurno;
 use Carbon\Carbon;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -55,6 +56,7 @@ class AusenciaResource extends Resource
                 )
                 ->searchable()
                 ->required()
+                ->live()
                 ->columnSpanFull(),
 
             /* ── Tipo y Estado ────────────────────────── */
@@ -102,6 +104,41 @@ class AusenciaResource extends Resource
                 ->suffix('día(s)')
                 ->helperText('Se calcula automáticamente. Puede ajustarse manualmente.'),
 
+            Placeholder::make('aviso_turnos')
+                ->label('')
+                ->content(function ($get) {
+                    $empleadoId  = $get('empleado_id');
+                    $fechaInicio = $get('fecha_inicio');
+                    $fechaFin    = $get('fecha_fin');
+
+                    if (! $empleadoId || ! $fechaInicio || ! $fechaFin) {
+                        return null;
+                    }
+
+                    $turnos = ProgramacionTurno::where('empleado_id', $empleadoId)
+                        ->whereBetween('fecha', [$fechaInicio, $fechaFin])
+                        ->with('turno')
+                        ->orderBy('fecha')
+                        ->get();
+
+                    if ($turnos->isEmpty()) {
+                        return null;
+                    }
+
+                    $items = $turnos->map(fn ($pt) =>
+                        Carbon::parse($pt->fecha)->format('d/m/Y') .
+                        ($pt->turno ? ' — ' . $pt->turno->nombre : '')
+                    )->join('<br>');
+
+                    return new \Illuminate\Support\HtmlString(
+                        '<div class="rounded-lg border border-warning-300 bg-warning-50 p-3 text-sm text-warning-800 dark:border-warning-600 dark:bg-warning-950 dark:text-warning-300">'
+                        . '<p class="font-semibold mb-1">⚠ Este empleado tiene ' . $turnos->count() . ' turno(s) programado(s) en el período seleccionado:</p>'
+                        . '<p class="leading-relaxed">' . $items . '</p>'
+                        . '</div>'
+                    );
+                })
+                ->columnSpanFull(),
+
             /* ── Motivo y observaciones ───────────────── */
             Textarea::make('motivo')
                 ->label('Motivo / Diagnóstico')
@@ -139,6 +176,7 @@ class AusenciaResource extends Resource
     {
         return $table
             ->defaultSort('fecha_inicio', 'desc')
+            ->paginationPageOptions([10, 25, 50, 100])
             ->columns([
                 TextColumn::make('empleado.apellido')
                     ->label('Empleado')
@@ -179,11 +217,13 @@ class AusenciaResource extends Resource
                 TextColumn::make('fecha_inicio')
                     ->label('Inicio')
                     ->date('d/m/Y')
+                    ->description(fn ($record) => ucfirst(\Carbon\Carbon::parse($record->fecha_inicio)->locale('es')->isoFormat('dddd')))
                     ->sortable(),
 
                 TextColumn::make('fecha_fin')
                     ->label('Fin')
                     ->date('d/m/Y')
+                    ->description(fn ($record) => ucfirst(\Carbon\Carbon::parse($record->fecha_fin)->locale('es')->isoFormat('dddd')))
                     ->sortable(),
 
                 TextColumn::make('dias')
@@ -254,6 +294,7 @@ class AusenciaResource extends Resource
                             ->when($data['hasta'], fn ($q) => $q->where('fecha_fin',   '<=', $data['hasta']));
                     }),
             ])
+            ->filtersFormColumns(3)
             ->actions([
                 ViewAction::make(),
                 EditAction::make(),

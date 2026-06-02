@@ -97,6 +97,7 @@ class IndumentariaResource extends Resource
     {
         return $table
             ->defaultSort('nombre')
+            ->paginationPageOptions([10, 25, 50, 100])
             ->columns([
                 ImageColumn::make('foto')
                     ->label('')
@@ -151,6 +152,7 @@ class IndumentariaResource extends Resource
                     ->falseLabel('Solo inactivos')
                     ->native(false),
             ])
+            ->filtersFormColumns(3)
             ->actions([
                 Action::make('agregar_stock')
                     ->label('+ Stock')

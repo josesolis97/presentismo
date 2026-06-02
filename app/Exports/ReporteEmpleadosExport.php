@@ -65,7 +65,7 @@ class ReporteEmpleadosExport
 
         // Cargar todos los datos en memoria (evitar N+1)
         $empleados = Empleado::whereIn('id', $this->empleadoIds)
-            ->with('sector')
+            ->with(['sector', 'turno'])
             ->orderBy('apellido')->orderBy('nombre')
             ->get();
 
@@ -93,32 +93,34 @@ class ReporteEmpleadosExport
 
         $totalDias = Carbon::create($this->anio, $this->mes, 1)->daysInMonth;
 
-        foreach ($empleados as $idx => $emp) {
-            $sheet = $spreadsheet->createSheet($idx);
+        $sheetIdx = 0;
+        foreach ($empleados as $emp) {
+            $fichadasEmp  = $fichadasPorEmp->get($emp->id, collect())->keyBy(fn ($f) => substr((string)$f->fecha, 0, 10));
+            $progsEmp     = $progsPorEmp->get($emp->id, collect())->keyBy(fn ($p) => substr((string)$p->fecha, 0, 10));
+            $ausenciasEmp = $ausenciasPorEmp->get($emp->id, collect());
+
+            // Omitir empleados sin ningún dato en el mes
+            if ($fichadasEmp->isEmpty() && $progsEmp->isEmpty() && $ausenciasEmp->isEmpty()) continue;
+
+            $sheet  = $spreadsheet->createSheet($sheetIdx++);
             $titulo = mb_substr(strtoupper($emp->apellido) . ' ' . $emp->nombre, 0, 31);
             $sheet->setTitle($titulo);
 
-            $objetivo = $emp->objetivoId ? ($objetivos->get($emp->objetivoId)) : null;
-            $objetivoLabel = $objetivo
-                ? trim(($objetivo->codigoObjetivo ? $objetivo->codigoObjetivo . ' ' : '') . $objetivo->nombre)
-                : ($emp->sector?->nombre ?? '');
-
-            $fichadasEmp = $fichadasPorEmp->get($emp->id, collect())->keyBy(fn ($f) => substr((string)$f->fecha, 0, 10));
-            $progsEmp    = $progsPorEmp->get($emp->id, collect())->keyBy(fn ($p) => substr((string)$p->fecha, 0, 10));
-            $ausenciasEmp = $ausenciasPorEmp->get($emp->id, collect());
-
-            // Expandir ausencias a días individuales
+            // Expandir ausencias a días — todos los días calendario del período dentro del mes
             $ausenciasDias = [];
             foreach ($ausenciasEmp as $aus) {
                 $cursor = Carbon::parse($aus->fecha_inicio);
                 $fin    = Carbon::parse($aus->fecha_fin);
                 while ($cursor->lessThanOrEqualTo($fin)) {
-                    $ausenciasDias[$cursor->toDateString()] = $aus->tipo;
+                    $ds = $cursor->toDateString();
+                    if ($ds >= $desde && $ds <= $hasta) {
+                        $ausenciasDias[$ds] = $aus;
+                    }
                     $cursor->addDay();
                 }
             }
 
-            $this->buildSheet($sheet, $emp, $objetivoLabel, $fichadasEmp, $progsEmp, $ausenciasDias, $totalDias);
+            $this->buildSheet($sheet, $emp, $objetivos, $fichadasEmp, $progsEmp, $ausenciasDias, $totalDias);
         }
 
         $writer = new Xlsx($spreadsheet);
@@ -135,12 +137,17 @@ class ReporteEmpleadosExport
     private function buildSheet(
         \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet,
         Empleado $emp,
-        string   $objetivoLabel,
+        \Illuminate\Support\Collection $objetivos,
         \Illuminate\Support\Collection $fichadas,
         \Illuminate\Support\Collection $progs,
         array    $ausenciasDias,
         int      $totalDias
     ): void {
+        $objetivo      = $emp->objetivoId ? $objetivos->get($emp->objetivoId) : null;
+        $objetivoLabel = $objetivo
+            ? trim(($objetivo->codigoObjetivo ? $objetivo->codigoObjetivo . ' ' : '') . $objetivo->nombre)
+            : ($emp->sector?->nombre ?? '');
+
         $empresa   = 'CAS TECNOLOGIA Y SEGURIDAD SRL';
         $mesNombre = self::$meses[$this->mes] . ' ' . $this->anio;
         $empNombre = strtoupper($emp->legajo . ' - ' . $emp->apellido . ' ' . $emp->nombre);
@@ -193,6 +200,7 @@ class ReporteEmpleadosExport
         $totNorm     = 0.0;
         $totExtra50  = 0.0;
         $totExtra100 = 0.0;
+        $ausenciasHoras = []; // keyed by tipo
 
         // ── Filas de días (fila 4 en adelante)
         $row = 4;
@@ -206,12 +214,41 @@ class ReporteEmpleadosExport
             $fichada = $fichadas->get($fechaS);
             $turno   = $prog?->turno;
 
+            $progObj     = $prog?->objetivo_id ? $objetivos->get($prog->objetivo_id) : null;
+            $diaObjetivo = $progObj
+                ? trim(($progObj->codigoObjetivo ? $progObj->codigoObjetivo . ' ' : '') . $progObj->nombre)
+                : $objetivoLabel;
+
             $turnoLabel  = $turno ? $this->formatHora($turno->hora_entrada) . ' ' . $this->formatHora($turno->hora_salida) : '';
             $estadoLabel = 'Franco';
             $ingreso = $egreso = $detalle = '';
             $hsLabel = $diurLabel = $noctLabel = $ferLabel = '';
 
-            if ($fichada) {
+            if (isset($ausenciasDias[$fechaS])) {
+                // Ausencia takes priority over fichada
+                $aus = $ausenciasDias[$fechaS];
+                $estadoLabel = Ausencia::tipos()[$aus->tipo] ?? ucfirst(str_replace('_', ' ', $aus->tipo));
+
+                // Calculate absence hours: prog turno → base turno (vacaciones only) → skip
+                $esVacaciones = ($aus->tipo === 'vacaciones');
+                $turnoCalc = null;
+                if ($turno && $turno->hora_entrada && $turno->hora_salida) {
+                    $turnoCalc = $turno;
+                } elseif ($emp->turno && $emp->turno->hora_entrada && $emp->turno->hora_salida) {
+                    $sinProgTurno = ! ($turno);
+                    if ($sinProgTurno || $esVacaciones) {
+                        $turnoCalc = $emp->turno;
+                    }
+                }
+                if ($turnoCalc) {
+                    $entDt = Carbon::parse($fechaS . ' ' . $turnoCalc->hora_entrada);
+                    $salDt = Carbon::parse($fechaS . ' ' . $turnoCalc->hora_salida);
+                    if ($salDt->lessThanOrEqualTo($entDt)) $salDt->addDay();
+                    $fr = CalculadorHorasService::calcularFranjas($entDt, $salDt);
+                    $tipo = $aus->tipo ?? 'otro';
+                    $ausenciasHoras[$tipo] = ($ausenciasHoras[$tipo] ?? 0.0) + ($fr['total'] ?? 0.0);
+                }
+            } elseif ($fichada) {
                 $estadoRaw   = $fichada->estado instanceof \BackedEnum ? $fichada->estado->value : (string)$fichada->estado;
                 $estadoLabel = self::$estadoLabels[$estadoRaw] ?? ucfirst($estadoRaw);
 
@@ -252,8 +289,6 @@ class ReporteEmpleadosExport
                         $detalle = 'Tard. ' . $fichada->minutos_tardanza . 'min';
                     }
                 }
-            } elseif (isset($ausenciasDias[$fechaS])) {
-                $estadoLabel = ucfirst(str_replace('_', ' ', $ausenciasDias[$fechaS]));
             } elseif ($prog) {
                 $estadoLabel = 'Sin fichar';
             }
@@ -268,7 +303,7 @@ class ReporteEmpleadosExport
 
             $sheet->setCellValue("A{$row}", $fecha->format('d/m/Y'));
             $sheet->setCellValue("B{$row}", self::$diasNombres[$fecha->dayOfWeek]);
-            $sheet->setCellValue("C{$row}", $objetivoLabel);
+            $sheet->setCellValue("C{$row}", $diaObjetivo);
             $sheet->setCellValue("D{$row}", $turnoLabel);
             $sheet->setCellValue("E{$row}", $estadoLabel);
             $sheet->setCellValue("F{$row}", $ingreso);
@@ -315,7 +350,6 @@ class ReporteEmpleadosExport
         $desglose = [
             'Normales'      => $totNorm,
             'Hs. Extra 50%' => $totExtra50,
-            'Hs. Extra 100%'=> $totExtra100,
         ];
         $desgloseStyle = [
             'font'    => ['bold' => true, 'size' => 9, 'color' => ['argb' => 'FF1E3A5F']],
@@ -326,6 +360,19 @@ class ReporteEmpleadosExport
             $sheet->mergeCells("A{$row}:G{$row}");
             $sheet->setCellValue("A{$row}", $label);
             $sheet->setCellValue("H{$row}", $this->decimalToHHMM($valor));
+            $sheet->getStyle("A{$row}:{$lastCol}{$row}")->applyFromArray($desgloseStyle);
+            $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle("H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $row++;
+        }
+
+        // ── Desglose de horas por tipo de ausencia
+        foreach ($ausenciasHoras as $tipo => $horas) {
+            if ($horas <= 0) continue;
+            $label = Ausencia::tipos()[$tipo] ?? ucfirst(str_replace('_', ' ', $tipo));
+            $sheet->mergeCells("A{$row}:G{$row}");
+            $sheet->setCellValue("A{$row}", $label);
+            $sheet->setCellValue("H{$row}", $this->decimalToHHMM($horas));
             $sheet->getStyle("A{$row}:{$lastCol}{$row}")->applyFromArray($desgloseStyle);
             $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             $sheet->getStyle("H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);

@@ -25,6 +25,10 @@ if [ -z "$APP_KEY" ]; then
   php artisan key:generate --force
 fi
 
+# Publicar assets de Filament
+echo "📦 Publicando assets de Filament..."
+php artisan filament:assets
+
 # Limpiar caché
 echo "🧹 Limpiando caché..."
 php artisan config:clear
@@ -43,6 +47,9 @@ if [ "${RUN_SEEDERS}" = "true" ]; then
   php artisan db:seed --class=RolesPermisosSeeder
   php artisan db:seed --class=FeriadosSeeder
 fi
+
+# Permisos correctos para PHP-FPM (www-data)
+chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
 echo "✅ ¡Aplicación lista!"
 

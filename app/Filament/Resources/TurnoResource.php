@@ -63,6 +63,13 @@ class TurnoResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->defaultSort('nombre')
+            ->paginationPageOptions([10, 25, 50, 100])
+            ->modifyQueryUsing(fn ($query) => $query->withCount([
+                'programaciones as empleados_hoy' => fn ($q) => $q
+                    ->whereDate('fecha', today())
+                    ->where('estado', '!=', 'cancelado'),
+            ]))
             ->columns([
                 TextColumn::make('nombre')
                     ->label('Turno')
@@ -94,11 +101,10 @@ class TurnoResource extends Resource
                         'rotativo' => 'Rotativo',
                         default    => '—',
                     }),
-                TextColumn::make('empleados_count')
-                    ->label('Empleados')
-                    ->counts('empleados')
+                TextColumn::make('empleados_hoy')
+                    ->label('Hoy')
                     ->badge()
-                    ->color('info'),
+                    ->color(fn ($state) => $state > 0 ? 'success' : 'gray'),
             ])
             ->actions([
                 EditAction::make(),

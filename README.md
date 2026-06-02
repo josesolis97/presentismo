@@ -247,3 +247,126 @@ DB_USERNAME=pxxx
 php artisan turnos:importar-excel
 # o un archivo específico:
 php artisan turnos:importar-excel --archivo="BASE.xlsx"
+
+---
+
+## API Móvil (Fichaje desde App)
+
+REST API para que los empleados fichen entrada/salida desde la app móvil escaneando un QR dinámico.
+
+### Stack
+- **Auth**: Laravel Sanctum con guard `empleado` separado del panel
+- **QR**: HMAC-SHA256, rota cada 5 minutos por objetivo
+- **App**: Flutter (cliente móvil)
+
+### Variable de entorno requerida
+
+```env
+QR_SECRET_KEY=<cadena aleatoria de 64 chars>
+# Generar con: php artisan tinker --execute="echo bin2hex(random_bytes(32));"
+```
+
+### Configurar PIN a un empleado
+
+Desde el panel: **RRHH → Empleados → Editar empleado → Datos Personales → PIN App Móvil**
+
+El campo acepta 4–6 dígitos. Dejarlo vacío no sobreescribe el PIN existente.
+
+### Ver QR de un objetivo
+
+Desde el panel: **Configuración → Objetivos → fila del objetivo → botón "Ver QR"**
+
+El QR se regenera automáticamente. Expira cada 5 minutos.
+
+### Base URL
+
+```
+https://adm.castecnologia.com.ar/api/v1
+```
+
+### Endpoints
+
+| Método | Endpoint | Auth | Descripción |
+|--------|----------|------|-------------|
+| POST | `/auth/login` | — | Login con legajo + PIN |
+| POST | `/auth/logout` | Bearer | Cerrar sesión |
+| GET | `/me` | Bearer | Datos del empleado autenticado |
+| GET | `/turno/hoy` | Bearer | Turno programado del día |
+| GET | `/fichadas` | Bearer | Historial de fichadas |
+| POST | `/fichadas` | Bearer | Registrar fichada via QR |
+
+### Autenticación
+
+**Login:**
+```json
+POST /api/v1/auth/login
+{
+  "legajo": "1234",
+  "pin": "1234"
+}
+```
+
+**Respuesta:**
+```json
+{
+  "success": true,
+  "data": {
+    "token": "1|abc...xyz",
+    "token_type": "Bearer",
+    "empleado": { "id": 42, "legajo": "1234", "nombre": "Juan", "apellido": "PEREZ" }
+  }
+}
+```
+
+Todos los requests siguientes llevan el header: `Authorization: Bearer {token}`
+
+### Registrar fichada
+
+```json
+POST /api/v1/fichadas
+Authorization: Bearer {token}
+{
+  "qr_token": "{\"objetivo_id\":5,\"bucket\":345678,\"hash\":\"abc123...\"}"
+}
+```
+
+**Respuesta entrada (201):**
+```json
+{
+  "success": true,
+  "data": { "tipo": "entrada", "fichada": { "hora_entrada": "07:03:00", "hora_salida": null } }
+}
+```
+
+**Respuesta salida (200):**
+```json
+{
+  "success": true,
+  "data": { "tipo": "salida", "fichada": { "hora_entrada": "07:03:00", "hora_salida": "15:08:00" } }
+}
+```
+
+### Códigos de error
+
+| Código | Causa |
+|--------|-------|
+| 401 | Sin token o token inválido / credenciales incorrectas |
+| 403 | Empleado inactivo |
+| 409 | Ya se registró entrada y salida hoy |
+| 422 | QR inválido, expirado o malformado |
+| 429 | Rate limit: 5 intentos/min en login, 3/min en fichada |
+
+### Rate limits
+
+- `POST /auth/login`: 5 intentos por minuto por IP
+- `POST /fichadas`: 3 intentos por minuto por empleado
+
+### Dependencias Flutter sugeridas
+
+```yaml
+# pubspec.yaml
+dependencies:
+  dio: ^5.x               # cliente HTTP
+  flutter_secure_storage: ^9.x   # almacenar token de forma segura
+  mobile_scanner: ^5.x    # lector de QR con la cámara
+```

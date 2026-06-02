@@ -7,22 +7,29 @@ use App\Enums\ModalidadContratacion;
 use App\Enums\MotivoBaja;
 use App\Enums\Sexo;
 use App\Enums\TipoCuenta;
+use Illuminate\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Laravel\Sanctum\HasApiTokens;
 
-class Empleado extends Model
+class Empleado extends Model implements AuthenticatableContract
 {
+    use HasApiTokens, Authenticatable, HasFactory;
     protected $table = 'empleados';
 
     // La tabla original usa camelCase para timestamps
     const CREATED_AT = 'createdAt';
     const UPDATED_AT = 'updatedAt';
 
+    protected $hidden = ['pin'];
+
     protected $fillable = [
-        'legajo', 'nombre', 'apellido', 'dni', 'activo',
+        'legajo', 'pin', 'nombre', 'apellido', 'dni', 'activo',
         'sectorId', 'cargoId', 'turnoId', 'objetivoId', 'convenio_id',
         // Fechas
         'fechaIngreso', 'fechaBaja', 'fechaNacimiento',
@@ -115,6 +122,14 @@ class Empleado extends Model
     public function getEdadAttribute(): ?int
     {
         return $this->fechaNacimiento?->age;
+    }
+
+    /** Hashea el pin al guardar */
+    protected function pin(): Attribute
+    {
+        return Attribute::make(
+            set: fn ($value) => $value ? bcrypt($value) : null,
+        );
     }
 
     /** Evita que un string vacío rompa el cast del enum */

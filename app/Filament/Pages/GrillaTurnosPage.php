@@ -8,6 +8,7 @@ use App\Models\ProgramacionTurno;
 use App\Models\Turno;
 use App\Services\CalculadorHorasService;
 use App\Services\FeriadoService;
+use App\Services\FrancoService;
 use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -93,15 +94,7 @@ class GrillaTurnosPage extends Page
 
         try {
             DB::transaction(function () use (&$guardadas, &$omitidas, &$reemplazadas, &$francos, &$warnings) {
-                $turnoFranco = Turno::where('tipo_turno', 'franco')->first();
-
-                // Todos los días del mes para calcular los no seleccionados
-                $primeroDiaMes = Carbon::create($this->anio, $this->mes, 1);
-                $todosLosDias  = [];
-                for ($d = $primeroDiaMes->copy(); $d->month === $this->mes; $d->addDay()) {
-                    $todosLosDias[] = $d->toDateString();
-                }
-                $diasNoSeleccionados = array_diff($todosLosDias, $this->diasSeleccionados);
+                $empIds = [];
 
                 foreach ($this->filas as $fila) {
                     $empId      = $fila['empleado_id']  !== '' ? (int) $fila['empleado_id']  : null;
@@ -110,7 +103,8 @@ class GrillaTurnosPage extends Page
 
                     if (! $empId || ! $turnoId) { $omitidas++; continue; }
 
-                    // Días seleccionados → turno asignado
+                    $empIds[] = $empId;
+
                     foreach ($this->diasSeleccionados as $fecha) {
                         $prog = ProgramacionTurno::where('empleado_id', $empId)
                             ->where('fecha', $fecha)
@@ -137,48 +131,15 @@ class GrillaTurnosPage extends Page
                             $guardadas++;
                         }
                     }
+                }
 
-                    // Días NO seleccionados → Franco (solo si no existe programación ni ausencia)
-                    if ($turnoFranco) {
-                        // Días con ausencia activa para este empleado en el mes
-                        $diasConAusencia = \App\Models\Ausencia::where('empleado_id', $empId)
-                            ->where('fecha_inicio', '<=', $primeroDiaMes->copy()->endOfMonth()->toDateString())
-                            ->where('fecha_fin',    '>=', $primeroDiaMes->toDateString())
-                            ->where('estado', '!=', 'rechazado')
-                            ->get(['fecha_inicio', 'fecha_fin'])
-                            ->flatMap(function ($aus) {
-                                $dias = [];
-                                $cursor = Carbon::parse($aus->fecha_inicio);
-                                $fin    = Carbon::parse($aus->fecha_fin);
-                                while ($cursor->lte($fin)) {
-                                    $dias[] = $cursor->toDateString();
-                                    $cursor->addDay();
-                                }
-                                return $dias;
-                            })
-                            ->toArray();
-
-                        foreach ($diasNoSeleccionados as $fecha) {
-                            if (in_array($fecha, $diasConAusencia)) continue;
-
-                            $existente = ProgramacionTurno::where('empleado_id', $empId)
-                                ->where('fecha', $fecha)
-                                ->where('estado', '!=', 'cancelado')
-                                ->exists();
-
-                            if (! $existente) {
-                                ProgramacionTurno::create([
-                                    'empleado_id' => $empId,
-                                    'turno_id'    => $turnoFranco->id,
-                                    'objetivo_id' => null,
-                                    'fecha'       => $fecha,
-                                    'estado'      => 'programado',
-                                    'user_id'     => auth()->id(),
-                                ]);
-                                $francos++;
-                            }
-                        }
-                    }
+                // Rellenar días sin programación con franco — una sola query para todos los empleados
+                if (! empty($empIds)) {
+                    $francos = FrancoService::rellenarMes(
+                        array_unique($empIds),
+                        Carbon::create($this->anio, $this->mes, 1),
+                        auth()->id(),
+                    );
                 }
             });
 
@@ -374,7 +335,9 @@ class GrillaTurnosPage extends Page
         $dias      = count($this->diasSeleccionados);
 
         try {
-            DB::transaction(function () use ($empleados, $turnoId) {
+            $francos = 0;
+
+            DB::transaction(function () use ($empleados, $turnoId, &$francos) {
                 foreach ($empleados as $empId) {
                     foreach ($this->diasSeleccionados as $fecha) {
                         $prog = ProgramacionTurno::where('empleado_id', $empId)
@@ -395,10 +358,19 @@ class GrillaTurnosPage extends Page
                         }
                     }
                 }
+
+                $francos = FrancoService::rellenarMes(
+                    $empleados->toArray(),
+                    Carbon::create($this->anio, $this->mes, 1),
+                    auth()->id(),
+                );
             });
 
+            $msg = "{$empleados->count()} empleados × {$dias} día(s) asignados";
+            if ($francos > 0) $msg .= ", {$francos} franco(s) automático(s)";
+
             Notification::make()->success()
-                ->title("{$empleados->count()} empleados × {$dias} día(s) asignados")
+                ->title($msg)
                 ->send();
         } catch (\Throwable $e) {
             Log::error('Error en asignarTurnoATodos', ['error' => $e->getMessage()]);

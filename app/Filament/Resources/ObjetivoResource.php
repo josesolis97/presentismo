@@ -6,9 +6,11 @@ use App\Filament\Resources\ObjetivoResource\Pages;
 use App\Filament\Resources\ObjetivoResource\RelationManagers\ElementosRelationManager;
 use App\Models\Convenio;
 use App\Models\Objetivo;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Support\Enums\Width;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -138,6 +140,7 @@ class ObjetivoResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->paginationPageOptions([10, 25, 50, 100])
             ->columns([
                 TextColumn::make('codigoObjetivo')
                     ->label('Código')
@@ -180,6 +183,24 @@ class ObjetivoResource extends Resource
             ])
             ->defaultSort('nombre')
             ->actions([
+                Action::make('verQr')
+                    ->label('Ver QR')
+                    ->icon('heroicon-o-qr-code')
+                    ->modalHeading(fn ($record) => 'QR — ' . $record->nombre)
+                    ->modalContent(function ($record) {
+                        $qrService = app(\App\Services\QrService::class);
+                        $data      = $qrService->generateQrData($record->id);
+                        $qrImage   = $qrService->generateQrImageBase64($record->id);
+
+                        return view('filament.modals.qr-objetivo', [
+                            'objetivo'         => $record,
+                            'qrImage'          => $qrImage,
+                            'expiresInSeconds' => $data['expires_in_seconds'],
+                        ]);
+                    })
+                    ->modalWidth(Width::Small)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar'),
                 EditAction::make(),
                 DeleteAction::make(),
             ])

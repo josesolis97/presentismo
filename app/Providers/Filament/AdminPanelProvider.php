@@ -11,6 +11,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use App\Filament\Widgets\PresentismoHoyWidget;
+use App\Filament\Widgets\VencimientosMesWidget;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -28,13 +29,14 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->favicon(asset('favicon.ico'))
-            ->brandLogo(asset('images/logo-cas.svg'))
+            ->favicon('/favicon.ico')
+            ->brandLogo('/images/logo-cas.svg')
             ->brandName('CAS Tecnología')
             ->colors([
                 'primary' => Color::Blue,
             ])
             ->darkMode('toggle')
+            ->sidebarCollapsibleOnDesktop()
             ->topNavigation(false)
             ->navigationGroups([
                 'Turnos',
@@ -52,6 +54,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
                 PresentismoHoyWidget::class,
+                VencimientosMesWidget::class,
                 AccountWidget::class,
             ])
             ->middleware([

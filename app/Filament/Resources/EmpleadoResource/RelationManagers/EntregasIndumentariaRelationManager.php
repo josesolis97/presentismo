@@ -28,6 +28,7 @@ class EntregasIndumentariaRelationManager extends RelationManager
     {
         return $table
             ->defaultSort('fecha_entrega', 'desc')
+            ->paginationPageOptions([10, 25, 50, 100])
             ->columns([
                 TextColumn::make('indumentaria.nombre')
                     ->label('Artículo')
@@ -43,6 +44,7 @@ class EntregasIndumentariaRelationManager extends RelationManager
                 TextColumn::make('fecha_entrega')
                     ->label('Fecha')
                     ->date('d/m/Y')
+                    ->description(fn ($record) => ucfirst(\Carbon\Carbon::parse($record->fecha_entrega)->locale('es')->isoFormat('dddd')))
                     ->sortable(),
                 IconColumn::make('con_devolucion')
                     ->label('Dev.')
@@ -54,6 +56,7 @@ class EntregasIndumentariaRelationManager extends RelationManager
                 TextColumn::make('fecha_devolucion_esperada')
                     ->label('Vence')
                     ->date('d/m/Y')
+                    ->description(fn ($record) => $record->fecha_devolucion_esperada ? ucfirst(\Carbon\Carbon::parse($record->fecha_devolucion_esperada)->locale('es')->isoFormat('dddd')) : null)
                     ->placeholder('—'),
                 TextColumn::make('estado')
                     ->label('Estado')

@@ -98,15 +98,13 @@ class FeriadoResource extends Resource
     {
         return $table
             ->defaultSort('fecha', 'asc')
+            ->paginationPageOptions([10, 25, 50, 100])
             ->columns([
                 TextColumn::make('fecha')
                     ->label('Fecha')
                     ->date('d/m/Y')
+                    ->description(fn ($record) => ucfirst(\Carbon\Carbon::parse($record->fecha)->locale('es')->isoFormat('dddd')))
                     ->sortable(),
-                TextColumn::make('fecha')
-                    ->label('Día')
-                    ->formatStateUsing(fn ($state) => \Carbon\Carbon::parse($state)->locale('es_AR')->isoFormat('dddd'))
-                    ->toggleable(),
                 TextColumn::make('nombre')
                     ->label('Feriado')
                     ->searchable()
@@ -160,6 +158,7 @@ class FeriadoResource extends Resource
                         : $query
                     ),
             ])
+            ->filtersFormColumns(2)
             ->actions([
                 EditAction::make(),
                 DeleteAction::make(),

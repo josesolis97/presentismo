@@ -95,6 +95,7 @@ class EntregaIndumentariaResource extends Resource
     {
         return $table
             ->defaultSort('created_at', 'desc')
+            ->paginationPageOptions([10, 25, 50, 100])
             ->columns([
                 TextColumn::make('empleado.apellido')
                     ->label('Empleado')
@@ -117,6 +118,7 @@ class EntregaIndumentariaResource extends Resource
                 TextColumn::make('fecha_entrega')
                     ->label('Fecha Entrega')
                     ->date('d/m/Y')
+                    ->description(fn ($record) => ucfirst(\Carbon\Carbon::parse($record->fecha_entrega)->locale('es')->isoFormat('dddd')))
                     ->sortable(),
                 IconColumn::make('con_devolucion')
                     ->label('Dev.')
@@ -128,6 +130,7 @@ class EntregaIndumentariaResource extends Resource
                 TextColumn::make('fecha_devolucion_esperada')
                     ->label('Vence Dev.')
                     ->date('d/m/Y')
+                    ->description(fn ($record) => $record->fecha_devolucion_esperada ? ucfirst(\Carbon\Carbon::parse($record->fecha_devolucion_esperada)->locale('es')->isoFormat('dddd')) : null)
                     ->placeholder('—')
                     ->color(fn (EntregaIndumentaria $record): string =>
                         $record->fecha_devolucion_esperada && $record->fecha_devolucion_esperada->isPast()

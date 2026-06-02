@@ -32,6 +32,7 @@ class FichadasExport
 
         // Write data rows
         $fichadas = Fichada::query()
+            ->where('estado_registro', 'activo')
             ->with(['empleado.sector', 'empleado.cargo'])
             ->orderBy('fecha', 'desc')
             ->orderBy('empleado_id')

@@ -41,7 +41,7 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
     $mesNombre = ($meses[$mes] ?? '') . ' ' . $anio;
 
     $empModels = Empleado::where('activo', true)
-        ->with('sector')
+        ->with(['sector', 'turno'])
         ->orderBy('apellido')->orderBy('nombre')
         ->get();
 
@@ -76,19 +76,23 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
         $progs      = $progsPorEmp->get($emp->id, collect());
         $ausencias  = $ausenciasPorEmp->get($emp->id, collect());
 
-        // Expandir ausencias a días
+        // Expandir ausencias a días — todos los días calendario del período dentro del mes
         $ausenciasDias = [];
         foreach ($ausencias as $aus) {
-            $c = Carbon::parse($aus->fecha_inicio);
+            $c   = Carbon::parse($aus->fecha_inicio);
             $fin = Carbon::parse($aus->fecha_fin);
             while ($c->lessThanOrEqualTo($fin)) {
-                $ausenciasDias[$c->toDateString()] = $aus->tipo;
+                $ds = $c->toDateString();
+                if ($ds >= $desde && $ds <= $hasta) {
+                    $ausenciasDias[$ds] = $aus;
+                }
                 $c->addDay();
             }
         }
 
         $horasTrab = 0.0; $horasNorm = 0.0; $horasExt50 = 0.0; $horasExt100 = 0.0;
         $horasFer  = 0.0; $horasDiur = 0.0; $horasNoct  = 0.0;
+        $ausenciasHoras = []; // keyed by tipo
 
         $dias = [];
         for ($d = 1; $d <= $totalDias; $d++) {
@@ -101,12 +105,44 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
             $fichada = $fichadas->get($fechaS);
             $turno   = $prog?->turno;
 
+            // Objetivo del día desde la programación, con fallback al del empleado
+            $progObj    = $prog?->objetivo_id ? $objetivos->get($prog->objetivo_id) : null;
+            $diaObjetivo = $progObj
+                ? trim(($progObj->codigoObjetivo ? $progObj->codigoObjetivo . ' ' : '') . $progObj->nombre)
+                : $objetivoLabel;
+
             $turnoLabel  = $turno ? substr($turno->hora_entrada, 0, 5) . ' ' . substr($turno->hora_salida, 0, 5) : '';
             $estadoLabel = 'Franco';
             $ingreso = $egreso = $horasLabel = $detalle = '';
             $rowClass = $turno ? '' : 'r-franco';
 
-            if ($fichada) {
+            if (isset($ausenciasDias[$fechaS])) {
+                // Ausencia takes priority over fichada
+                $aus = $ausenciasDias[$fechaS];
+                $tipoLabel = Ausencia::tipos()[$aus->tipo] ?? ucfirst(str_replace('_', ' ', $aus->tipo));
+                $estadoLabel = $tipoLabel;
+                $rowClass = 'r-ausente';
+
+                // Calculate absence hours: prog turno → base turno (vacaciones only) → skip
+                $esVacaciones = ($aus->tipo === 'vacaciones');
+                $turnoCalc = null;
+                if ($turno && $turno->hora_entrada && $turno->hora_salida) {
+                    $turnoCalc = $turno;
+                } elseif ($emp->turno && $emp->turno->hora_entrada && $emp->turno->hora_salida) {
+                    $sinProgTurno = ! ($turno);
+                    if ($sinProgTurno || $esVacaciones) {
+                        $turnoCalc = $emp->turno;
+                    }
+                }
+                if ($turnoCalc) {
+                    $entDt = Carbon::parse($fechaS . ' ' . $turnoCalc->hora_entrada);
+                    $salDt = Carbon::parse($fechaS . ' ' . $turnoCalc->hora_salida);
+                    if ($salDt->lessThanOrEqualTo($entDt)) $salDt->addDay();
+                    $fr = CalculadorHorasService::calcularFranjas($entDt, $salDt);
+                    $tipo = $aus->tipo ?? 'otro';
+                    $ausenciasHoras[$tipo] = ($ausenciasHoras[$tipo] ?? 0.0) + ($fr['total'] ?? 0.0);
+                }
+            } elseif ($fichada) {
                 $estadoRaw   = $fichada->estado instanceof \BackedEnum ? $fichada->estado->value : (string)$fichada->estado;
                 $estadoLabel = $estadoLabels[$estadoRaw] ?? ucfirst($estadoRaw);
                 $esPresencia = $fichada->estado instanceof \BackedEnum
@@ -143,9 +179,6 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
                 } else {
                     $rowClass = 'r-ausente';
                 }
-            } elseif (isset($ausenciasDias[$fechaS])) {
-                $estadoLabel = ucfirst(str_replace('_', ' ', $ausenciasDias[$fechaS]));
-                $rowClass = 'r-ausente';
             } elseif ($prog) {
                 $estadoLabel = 'Sin fichar';
                 $rowClass = '';
@@ -158,7 +191,7 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
             $dias[] = [
                 'fecha'    => $fecha->format('d/m/Y'),
                 'diaNombre'=> $diasNombres[$fecha->dayOfWeek],
-                'objetivo' => $objetivoLabel,
+                'objetivo' => $diaObjetivo,
                 'turno'    => $turnoLabel,
                 'estado'   => $estadoLabel,
                 'ingreso'  => $ingreso,
@@ -175,6 +208,19 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
             return sprintf('%d:%02d', intdiv($m, 60), $m % 60);
         };
 
+        // Omitir empleados sin ningún dato en el mes
+        if ($fichadas->isEmpty() && $progs->isEmpty() && $ausencias->isEmpty()) continue;
+
+        $ausenciasDetalle = [];
+        $tiposLabels = Ausencia::tipos();
+        foreach ($ausenciasHoras as $tipo => $hs) {
+            if ($hs <= 0) continue;
+            $ausenciasDetalle[] = [
+                'label' => $tiposLabels[$tipo] ?? ucfirst(str_replace('_', ' ', $tipo)),
+                'horas' => $fmt($hs),
+            ];
+        }
+
         $empleados[] = [
             'legajo'  => $emp->legajo,
             'apellido'=> $emp->apellido,
@@ -189,6 +235,7 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
                 'feriado'  => $fmt($horasFer),
                 'diurnas'  => $fmt($horasDiur),
                 'nocturnas'=> $fmt($horasNoct),
+                'ausencias'=> $ausenciasDetalle,
             ],
         ];
     }

@@ -168,10 +168,12 @@ table.totales tr td:last-child {
         <tr><td>Total de horas</td><td>{{ $emp['totales']['total'] }}</td></tr>
         <tr><td>Normales</td><td>{{ $emp['totales']['normales'] }}</td></tr>
         @if($emp['totales']['extra50'] !== '')<tr><td>Hs. Extra 50%</td><td>{{ $emp['totales']['extra50'] }}</td></tr>@endif
-        @if($emp['totales']['extra100'] !== '')<tr><td>Hs. Extra 100%</td><td>{{ $emp['totales']['extra100'] }}</td></tr>@endif
         @if($emp['totales']['feriado'] !== '')<tr><td>Feriado nacional</td><td>{{ $emp['totales']['feriado'] }}</td></tr>@endif
         <tr><td>Diurnas</td><td>{{ $emp['totales']['diurnas'] }}</td></tr>
         <tr><td>Nocturnas</td><td>{{ $emp['totales']['nocturnas'] }}</td></tr>
+        @foreach($emp['totales']['ausencias'] ?? [] as $aus)
+        <tr><td>{{ $aus['label'] }}</td><td>{{ $aus['horas'] }}</td></tr>
+        @endforeach
     </table>
 
 </div>

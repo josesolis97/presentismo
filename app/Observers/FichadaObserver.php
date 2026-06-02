@@ -27,7 +27,7 @@ class FichadaObserver
             'campo_modificado' => null,
             'valor_anterior'   => null,
             'valor_nuevo'      => json_encode($this->snapshot($fichada)),
-            'user_id'          => Auth::id(),
+            'user_id'          => Auth::guard('web')->id(),
             'motivo'           => 'Registro inicial',
             'ip_address'       => Request::ip(),
             'created_at'       => now(),

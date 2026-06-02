@@ -4,6 +4,7 @@ namespace App\Filament\Resources\ProgramacionTurnoResource\Pages;
 
 use App\Filament\Resources\ProgramacionTurnoResource;
 use App\Models\ProgramacionTurno;
+use Carbon\Carbon;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -37,6 +38,10 @@ class EditProgramacionTurno extends EditRecord
                 ->send();
 
             $this->halt();
+        }
+
+        if (Carbon::parse($data['fecha'])->isPast() && ($data['estado'] ?? '') === 'programado') {
+            $data['estado'] = 'aplicado';
         }
 
         return parent::handleRecordUpdate($record, $data);

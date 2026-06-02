@@ -176,12 +176,13 @@ class TurnosGridExport
                 $esFer   = isset($feriados[$fecha]);
 
                 if (! $dayData) {
-                    // Sin datos: celdas vacías
                     continue;
                 }
 
-                if ($dayData['tipo'] === 'ausencia') {
-                    // Ausencia: etiqueta en la fila de entrada, salida vacía
+                if ($dayData['tipo'] === 'franco') {
+                    $sheet->setCellValue("{$col}{$rowEntrada}", 'fc');
+                    $this->styleFranco($sheet, "{$col}{$rowEntrada}");
+                } elseif ($dayData['tipo'] === 'ausencia') {
                     $sheet->setCellValue("{$col}{$rowEntrada}", $dayData['label']);
                     $this->styleAusencia($sheet, "{$col}{$rowEntrada}");
                 } elseif ($dayData['tipo'] === 'turno') {
@@ -237,7 +238,9 @@ class TurnosGridExport
                 : substr((string) $prog->fecha, 0, 10);
 
             $turno = $prog->turno;
-            if ($turno && $turno->hora_entrada && $turno->hora_salida) {
+            if ($turno && $turno->tipo_turno === 'franco') {
+                $data[$empId][$fecha] = ['tipo' => 'franco', 'label' => 'fc'];
+            } elseif ($turno && $turno->hora_entrada && $turno->hora_salida) {
                 $data[$empId][$fecha] = [
                     'tipo'    => 'turno',
                     'entrada' => $this->horaToDecimal($turno->hora_entrada),
@@ -260,7 +263,7 @@ class TurnosGridExport
 
             while ($cursor->lessThanOrEqualTo($fin)) {
                 $fecha = $cursor->toDateString();
-                if ($fecha >= $desde && $fecha <= $hasta) {
+                if ($cursor->isWeekday() && $fecha >= $desde && $fecha <= $hasta) {
                     $data[$aus->empleado_id][$fecha] = [
                         'tipo'  => 'ausencia',
                         'label' => $label,
@@ -268,6 +271,18 @@ class TurnosGridExport
                 }
                 $cursor->addDay();
             }
+        }
+
+        // Auto-franco: días sin programación ni ausencia
+        $cursor = $primero->copy();
+        while ($cursor->lessThanOrEqualTo($ultimo)) {
+            $fecha = $cursor->toDateString();
+            foreach ($empIds as $empId) {
+                if (! isset($data[$empId][$fecha])) {
+                    $data[$empId][$fecha] = ['tipo' => 'franco', 'label' => 'fc'];
+                }
+            }
+            $cursor->addDay();
         }
 
         return $data;
@@ -360,6 +375,15 @@ class TurnosGridExport
             'font'      => ['bold' => true, 'italic' => true, 'color' => ['argb' => 'FF6D28D9']],
             'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFEDE9FE']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+        ]);
+    }
+
+    private function styleFranco(Worksheet $sheet, string $cell): void
+    {
+        $sheet->getStyle($cell)->applyFromArray([
+            'font'      => ['size' => 7, 'color' => ['argb' => 'FF9CA3AF']],
+            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF3F4F6']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
     }
 }

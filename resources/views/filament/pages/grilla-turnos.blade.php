@@ -1,51 +1,4 @@
 <x-filament-panels::page>
-<style>
-/* ── Calendario ─────────────────────────────────── */
-.gct-cal          { border:1px solid #e5e7eb; border-radius:.75rem; overflow:hidden; margin-bottom:1.25rem; }
-.gct-header       { display:grid; grid-template-columns:repeat(7,1fr); background:#f3f4f6; }
-.gct-header-cell  { padding:8px 4px; text-align:center; font-size:.72rem; font-weight:700; color:#6b7280; text-transform:uppercase; }
-.gct-header-cell.dom { color:#ef4444; }
-.gct-header-cell.sab { color:#3b82f6; }
-.gct-week         { display:grid; grid-template-columns:repeat(7,1fr); border-top:1px solid #f3f4f6; }
-.gct-day          { min-height:92px; padding:5px 7px; cursor:pointer; background:#fff; border:none; text-align:left; width:100%; transition:background .12s; border-left:1px solid #f3f4f6; display:flex; flex-direction:column; }
-.gct-day:first-child { border-left:none; }
-.gct-day:hover    { background:#f9fafb; }
-.gct-day.empty    { background:#f9fafb; cursor:default; min-height:92px; }
-.gct-day.hoy      { background:#fefce8; }
-.gct-day.selec    { background:#eff6ff; box-shadow:inset 0 0 0 2px #3b82f6; }
-.gct-day.feriado  { background:#fff1f2; }
-.gct-num          { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; font-size:.82rem; font-weight:600; color:#374151; }
-.gct-num.hoy-c    { background:#3b82f6; color:#fff; }
-.gct-num.dom-c    { color:#ef4444; }
-.gct-num.sab-c    { color:#3b82f6; }
-.gct-num.fer-c    { color:#ef4444; }
-.gct-badge        { display:inline-block; margin-top:2px; font-size:.65rem; padding:1px 5px; border-radius:999px; background:#dcfce7; color:#15803d; font-weight:600; }
-/* ── Horas en celda ─────────────────────────────── */
-.gct-hrow         { display:flex; flex-wrap:wrap; gap:3px; margin-top:4px; }
-.gct-hd           { font-size:.58rem; font-weight:700; color:#0369a1; background:#e0f2fe; padding:1px 5px; border-radius:3px; white-space:nowrap; }
-.gct-hn           { font-size:.58rem; font-weight:700; color:#6d28d9; background:#ede9fe; padding:1px 5px; border-radius:3px; white-space:nowrap; }
-.gct-fer-lbl      { font-size:.58rem; color:#dc2626; font-weight:700; margin-top:auto; padding-top:2px; }
-/* ── Panel ─────────────────────────────────────── */
-.gct-panel        { border-radius:.75rem; border:1px solid #bfdbfe; overflow:hidden; margin-bottom:1rem; }
-.gct-panel-head   { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 18px; background:#eff6ff; border-bottom:1px solid #bfdbfe; }
-.gct-chips        { display:flex; flex-wrap:wrap; gap:6px; }
-.gct-chip         { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; background:#dbeafe; color:#1d4ed8; font-size:.75rem; font-weight:600; }
-.gct-chip button  { border:none; background:none; cursor:pointer; color:#60a5fa; font-size:.85rem; line-height:1; padding:0 0 0 2px; }
-.gct-chip button:hover { color:#1d4ed8; }
-.gct-all-row      { display:flex; align-items:center; gap:8px; margin-left:auto; flex-shrink:0; }
-.gct-table        { width:100%; border-collapse:collapse; font-size:.85rem; }
-.gct-table th     { padding:7px 14px; text-align:left; font-size:.7rem; text-transform:uppercase; color:#9ca3af; font-weight:700; background:#f9fafb; }
-.gct-table td     { padding:7px 14px; border-top:1px solid #f3f4f6; vertical-align:middle; }
-.gct-table tr:hover td { background:#f9fafb; }
-.gct-sel          { width:100%; border:1px solid #d1d5db; border-radius:.45rem; padding:5px 8px; font-size:.82rem; background:#fff; }
-.gct-sel:focus    { outline:none; box-shadow:0 0 0 2px #3b82f6; }
-.gct-foot         { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:8px 18px; background:#f9fafb; border-top:1px solid #f3f4f6; font-size:.72rem; color:#9ca3af; }
-/* ── Leyenda turnos ─────────────────────────────── */
-.gct-leyenda      { display:flex; flex-wrap:wrap; gap:7px; align-items:center; margin-top:.75rem; }
-.gct-tleg         { display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; font-size:.73rem; }
-/* Alpine cloak */
-[x-cloak]         { display:none !important; }
-</style>
 
 @php
     $meses          = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -141,8 +94,9 @@
                         $esFer    = $this->esFeriado($f);
                         $dInfo    = $infoMes[$f] ?? null;
                         $conteo   = $dInfo['total'] ?? 0;
-                        $diurnas  = $dInfo ? round($dInfo['diurnas'],  1) : 0;
-                        $noct     = $dInfo ? round($dInfo['nocturnas'], 1) : 0;
+                        $hhMM     = fn($h) => $h <= 0 ? '' : sprintf('%d:%02d', intdiv((int)round($h*60),60),(int)round($h*60)%60);
+                        $diurnas  = $dInfo ? round($dInfo['diurnas'],  2) : 0;
+                        $noct     = $dInfo ? round($dInfo['nocturnas'], 2) : 0;
                         $esDom    = $colIdx === 0;
                         $esSab    = $colIdx === 6;
                         $clsDia   = 'gct-day'
@@ -168,20 +122,20 @@
                                 @if($esFer)
                                     {{-- Feriado: mostrar horas reales tachadas + doble pagado --}}
                                     @if($diurnas > 0)
-                                        <span class="gct-hd" style="opacity:.5;text-decoration:line-through;">☀ {{ $fmtH($diurnas) }}h</span>
-                                        <span class="gct-hd" style="background:#fef2f2;color:#dc2626;border:1px solid #fca5a5;">☀ {{ $fmtH($diurnas * 2) }}h</span>
+                                        <span class="gct-hd" style="opacity:.5;text-decoration:line-through;">☀ {{ $hhMM($diurnas) }}h</span>
+                                        <span class="gct-hd" style="background:#fef2f2;color:#dc2626;border:1px solid #fca5a5;">☀ {{ $hhMM($diurnas * 2) }}h</span>
                                     @endif
                                     @if($noct > 0)
-                                        <span class="gct-hn" style="opacity:.5;text-decoration:line-through;">🌙 {{ $fmtH($noct) }}h</span>
-                                        <span class="gct-hn" style="background:#fdf4ff;color:#7c3aed;border:1px solid #d8b4fe;">🌙 {{ $fmtH($noct * 2) }}h</span>
+                                        <span class="gct-hn" style="opacity:.5;text-decoration:line-through;">🌙 {{ $hhMM($noct) }}h</span>
+                                        <span class="gct-hn" style="background:#fdf4ff;color:#7c3aed;border:1px solid #d8b4fe;">🌙 {{ $hhMM($noct * 2) }}h</span>
                                     @endif
                                     <span style="font-size:.55rem;font-weight:800;color:#dc2626;">×2</span>
                                 @else
                                     @if($diurnas > 0)
-                                        <span class="gct-hd">☀ {{ $fmtH($diurnas) }}h</span>
+                                        <span class="gct-hd">☀ {{ $hhMM($diurnas) }}h</span>
                                     @endif
                                     @if($noct > 0)
-                                        <span class="gct-hn">🌙 {{ $fmtH($noct) }}h</span>
+                                        <span class="gct-hn">🌙 {{ $hhMM($noct) }}h</span>
                                     @endif
                                 @endif
                             </div>

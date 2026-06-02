@@ -41,6 +41,8 @@ class CargoResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->defaultSort('nombre')
+            ->paginationPageOptions([10, 25, 50, 100])
             ->columns([
                 TextColumn::make('nombre')
                     ->label('Categoría')

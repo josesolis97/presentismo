@@ -1,5 +1,31 @@
 services:
   # ============================================
+  # Base de datos presentismo (datos /opt/traccar-backup/db)
+  # ============================================
+  database:
+    image: timescale/timescaledb:latest-pg16
+    container_name: traccar-db-old2
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: presentismo
+      TIMESCALEDB_TELEMETRY: "off"
+      TZ: America/Argentina/Buenos_Aires
+    volumes:
+      - /opt/traccar-backup/db:/var/lib/postgresql/data
+    networks:
+      presentismo_network:
+        aliases:
+          - traccar-db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d presentismo"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ============================================
   # Redis Cache
   # ============================================
   redis:
@@ -21,6 +47,20 @@ services:
   # ============================================
   # Laravel Application (PHP 8.4)
   # ============================================
+  nginx:
+    image: nginx:alpine
+    container_name: presentismo_nginx
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:80"
+    volumes:
+      - .:/var/www/html
+      - ./.docker/nginx/conf.d/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - app
+    networks:
+      - presentismo_network
+
   app:
     build:
       context: .
@@ -48,12 +88,12 @@ services:
       CACHE_STORE: "${CACHE_STORE:-redis}"
       SESSION_DRIVER: "${SESSION_DRIVER:-redis}"
       QUEUE_CONNECTION: "${QUEUE_CONNECTION:-redis}"
-    ports:
-      - "${APP_PORT:-8000}:8000"
     volumes:
       - .:/var/www/html
     depends_on:
       redis:
+        condition: service_healthy
+      database:
         condition: service_healthy
     networks:
       - presentismo_network
@@ -98,6 +138,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      database:
+        condition: service_healthy
     networks:
       - presentismo_network
     dns:
@@ -135,6 +177,8 @@ services:
       - .:/var/www/html
     depends_on:
       redis:
+        condition: service_healthy
+      database:
         condition: service_healthy
     networks:
       - presentismo_network
