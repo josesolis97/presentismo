@@ -32,6 +32,8 @@ services:
     image: redis:7-alpine
     container_name: presentismo_redis
     restart: unless-stopped
+    environment:
+      TZ: America/Argentina/Buenos_Aires
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
@@ -51,6 +53,8 @@ services:
     image: nginx:alpine
     container_name: presentismo_nginx
     restart: unless-stopped
+    environment:
+      TZ: America/Argentina/Buenos_Aires
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:80"
     volumes:
@@ -68,6 +72,7 @@ services:
     container_name: presentismo_app
     restart: unless-stopped
     environment:
+      TZ: America/Argentina/Buenos_Aires
       APP_NAME: "${APP_NAME:-Presentismo UPSRA}"
       APP_ENV: "${APP_ENV:-local}"
       APP_DEBUG: "${APP_DEBUG:-true}"
@@ -117,6 +122,7 @@ services:
         sleep 60;
       done"
     environment:
+      TZ: America/Argentina/Buenos_Aires
       APP_NAME: "${APP_NAME:-Presentismo UPSRA}"
       APP_ENV: "${APP_ENV:-local}"
       APP_DEBUG: "${APP_DEBUG:-true}"
@@ -157,6 +163,7 @@ services:
     restart: unless-stopped
     command: php artisan queue:work --tries=3 --timeout=0
     environment:
+      TZ: America/Argentina/Buenos_Aires
       APP_NAME: "${APP_NAME:-Presentismo UPSRA}"
       APP_ENV: "${APP_ENV:-local}"
       APP_DEBUG: "${APP_DEBUG:-true}"
