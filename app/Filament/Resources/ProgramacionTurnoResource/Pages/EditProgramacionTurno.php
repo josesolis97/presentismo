@@ -4,10 +4,12 @@ namespace App\Filament\Resources\ProgramacionTurnoResource\Pages;
 
 use App\Filament\Resources\ProgramacionTurnoResource;
 use App\Models\ProgramacionTurno;
+use App\Models\Turno;
 use Carbon\Carbon;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Support\Facades\DB;
 
 class EditProgramacionTurno extends EditRecord
 {
@@ -22,18 +24,26 @@ class EditProgramacionTurno extends EditRecord
 
     protected function handleRecordUpdate(\Illuminate\Database\Eloquent\Model $record, array $data): \Illuminate\Database\Eloquent\Model
     {
-        $existente = ProgramacionTurno::where('empleado_id', $data['empleado_id'])
-            ->where('fecha', $data['fecha'])
-            ->where('estado', '!=', 'cancelado')
-            ->where('id', '!=', $record->id)
-            ->with('turno')
-            ->first();
+        $turno   = Turno::find($data['turno_id']);
+        $overlap = null;
 
-        if ($existente) {
+        DB::transaction(function () use ($data, $turno, $record, &$overlap) {
+            $overlap = ProgramacionTurno::findOverlap(
+                empleadoId:  $data['empleado_id'],
+                fecha:       $data['fecha'],
+                horaEntrada: $turno?->hora_entrada,
+                horaSalida:  $turno?->hora_salida,
+                excludeId:   $record->id,
+                lock:        true,
+            );
+        });
+
+        if ($overlap) {
+            $t = $overlap->turno;
             Notification::make()
                 ->danger()
-                ->title('Superposición de turno')
-                ->body("Este empleado ya tiene asignado el turno \"{$existente->turno?->nombre}\" ({$existente->turno?->hora_entrada} - {$existente->turno?->hora_salida}) para esa fecha.")
+                ->title('Superposición de horario')
+                ->body("El empleado ya tiene \"{$t?->nombre}\" ({$t?->hora_entrada} - {$t?->hora_salida}) en esa fecha y el horario se superpone.")
                 ->persistent()
                 ->send();
 

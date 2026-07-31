@@ -28,6 +28,104 @@
 @endphp
 <script>window._deEmpleados = {!! $empJson !!};</script>
 
+<style>
+/* ── Topbar ──────────────────────────────────────── */
+.detail-topbar { flex-wrap: wrap; }
+@media (max-width: 560px) {
+    .detail-topbar { flex-direction: column; align-items: stretch; gap: .5rem; }
+    .detail-nav    { justify-content: center; }
+    .detail-autocmp { width: 100%; }
+}
+
+/* ── Tablet: tabla compacta ─────────────────────── */
+@media (min-width: 769px) and (max-width: 1100px) {
+    .de-table { font-size: .75rem; }
+    .de-table th, .de-table td { padding: 5px 7px !important; }
+}
+
+/* ── Mobile: card layout ─────────────────────────── */
+@media (max-width: 768px) {
+    .de-table-wrap { border-radius: 0 !important; border-left: none !important; border-right: none !important; }
+    .de-table      { min-width: unset !important; }
+    .de-table thead { display: none; }
+    .de-table, .de-table tbody { display: block; }
+    .de-table tfoot { display: none; }
+
+    .de-table tr {
+        display: block;
+        margin-bottom: .75rem;
+        border: 1px solid #e5e7eb !important;
+        border-radius: .55rem !important;
+        overflow: hidden;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(0,0,0,.07);
+    }
+
+    .de-table td {
+        display: flex !important;
+        align-items: center;
+        gap: .5rem;
+        padding: 6px 12px !important;
+        border-bottom: 1px solid #f3f4f6 !important;
+        border-left: none !important; border-right: none !important; border-top: none !important;
+        text-align: left !important;
+        white-space: normal !important;
+        box-sizing: border-box;
+        min-height: 28px;
+        font-size: .82rem;
+    }
+    .de-table td:last-child { border-bottom: none !important; }
+
+    .de-table td[data-label]::before {
+        content: attr(data-label);
+        font-weight: 700;
+        color: #9ca3af;
+        font-size: .67rem;
+        text-transform: uppercase;
+        letter-spacing: .05em;
+        min-width: 68px;
+        flex-shrink: 0;
+    }
+
+    /* Fecha: cabecera de la card */
+    .de-table .de-td-fecha {
+        background: #1e3a5f !important;
+        color: #fff !important;
+        font-weight: 700;
+        font-size: .9rem;
+        padding: 8px 12px !important;
+        border-bottom: none !important;
+    }
+    .de-table .de-td-fecha::before { display: none !important; }
+
+    /* Día: oculto en mobile (se lee en la cabecera) */
+    .de-table .de-td-dia { display: none !important; }
+
+    /* Botón editar: alineado a la derecha, sin label */
+    .de-table td[data-label=""] {
+        justify-content: flex-end;
+        background: #f9fafb;
+    }
+    .de-table td[data-label=""]::before { display: none; }
+}
+</style>
+
+<script>
+function deApplyLabels() {
+    document.querySelectorAll('.de-table').forEach(function(t) {
+        var h = Array.from(t.querySelectorAll('thead th')).map(function(e){ return e.textContent.trim(); });
+        t.querySelectorAll('tbody tr').forEach(function(tr) {
+            var tds = Array.from(tr.querySelectorAll('td'));
+            tds.forEach(function(td, i){ if(h[i] !== undefined) td.dataset.label = h[i]; });
+            if(tds[0]) tds[0].classList.add('de-td-fecha');
+            if(tds[1]) tds[1].classList.add('de-td-dia');
+        });
+    });
+}
+document.addEventListener('DOMContentLoaded', deApplyLabels);
+document.addEventListener('livewire:updated',  deApplyLabels);
+</script>
+
 {{-- ── BARRA SUPERIOR: AUTOCOMPLETE + NAVEGACIÓN MES ── --}}
 <div class="detail-topbar">
 
@@ -199,14 +297,26 @@
     </div>
     @endif
 
+    {{-- ── HORAS POR OBJETIVO ── --}}
+    @if(count($resumen['horasPorObjetivo']) > 1)
+    <div class="stats-grid-auto" style="margin-top:.375rem;">
+        @foreach($resumen['horasPorObjetivo'] as $objData)
+        <div class="stat-card sm" style="border-color:#bfdbfe;background:#eff6ff;">
+            <div class="stat-value" style="color:#1d4ed8;">{{ $hhMM($objData['horas']) }}</div>
+            <div class="stat-label" style="color:#1e40af;font-size:.68rem;">{{ $objData['nombre'] }}</div>
+        </div>
+        @endforeach
+    </div>
+    @endif
+
     {{-- ── TABLA DE DETALLE ── --}}
     @if(empty($filas))
         <div style="text-align:center;padding:2rem;color:var(--text-placeholder);border:1px solid var(--border-color);border-radius:.75rem;background:var(--bg-card)">
             Sin asignaciones para {{ $meses[$mes] }} {{ $anio }}.
         </div>
     @else
-        <div style="border-radius:.7rem;border:1px solid var(--border-color);overflow-x:auto;">
-            <table class="data-table subtle" style="min-width:620px;">
+        <div class="de-table-wrap" style="border-radius:.7rem;border:1px solid var(--border-color);overflow-x:auto;">
+            <table class="de-table data-table subtle" style="min-width:620px;">
                 <thead>
                     <tr>
                         <th>Fecha</th>
@@ -225,35 +335,41 @@
                         @if($puedeEditar)<th style="width:42px;"></th>@endif
                     </tr>
                 </thead>
+                @php $prevFechaStr = null; @endphp
                 <tbody>
                     @foreach($filas as $f)
                         @php
-                            $prog         = $f['prog'];
-                            $fecha        = $f['fecha'];
-                            $turno        = $f['turno'];
-                            $esFer        = $f['esFer'];
-                            $horasFer     = $f['horasFeriado'];
-                            $fr           = $f['franjas'];
-                            $frPag        = $f['franjasPagadas'];
-                            $diaNom       = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][$fecha->dayOfWeek];
-                            $esDom        = $fecha->dayOfWeek === 0;
-                            $esSab        = $fecha->dayOfWeek === 6;
-                            // Feriado parcial: solo parte del turno cae en feriado (cruza medianoche)
-                            $esFerParcial = $esFer && $fr['total'] !== null && $horasFer > 0 && $horasFer < $fr['total'];
-                            $esFerTotal   = $esFer && $fr['total'] !== null && $horasFer >= $fr['total'];
+                            $prog          = $f['prog'];
+                            $fecha         = $f['fecha'];
+                            $turno         = $f['turno'];
+                            $esFer         = $f['esFer'];
+                            $horasFer      = $f['horasFeriado'];
+                            $fr            = $f['franjas'];
+                            $frPag         = $f['franjasPagadas'];
+                            $diaNom        = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][$fecha->dayOfWeek];
+                            $esDom         = $fecha->dayOfWeek === 0;
+                            $esSab         = $fecha->dayOfWeek === 6;
+                            $esFerParcial  = $esFer && $fr['total'] !== null && $horasFer > 0 && $horasFer < $fr['total'];
+                            $esFerTotal    = $esFer && $fr['total'] !== null && $horasFer >= $fr['total'];
+                            $esPrimeroDelDia = $fecha->toDateString() !== $prevFechaStr;
+                            $prevFechaStr  = $fecha->toDateString();
                         @endphp
-                        <tr class="{{ $esFer ? 'row-feriado' : '' }}">
+                        <tr class="{{ $esFer ? 'row-feriado' : '' }}" style="{{ ! $esPrimeroDelDia ? 'border-top:1px dashed #e5e7eb;' : '' }}">
                             {{-- Fecha --}}
                             <td style="white-space:nowrap;font-weight:600;">
-                                {{ $fecha->format('d/m/Y') }}
+                                @if($esPrimeroDelDia)
+                                    {{ $fecha->format('d/m/Y') }}
+                                @else
+                                    <span style="color:#d1d5db;padding-left:8px;">↳</span>
+                                @endif
                             </td>
 
                             {{-- Día semana --}}
                             <td style="color:{{ $esDom ? '#ef4444' : ($esSab ? '#3b82f6' : '#374151') }};font-weight:600;font-size:.78rem;">
-                                {{ $diaNom }}
+                                @if($esPrimeroDelDia){{ $diaNom }}@endif
                             </td>
 
-                            {{-- Novedad (ausencia del día) --}}
+                            {{-- Novedad (ausencia del día) — solo en la primera fila de cada fecha --}}
                             @php
                                 $ausenciaHoy = $ausencias->first(
                                     fn($a) => $a->fecha_inicio->lte($f['fecha']) && $a->fecha_fin->gte($f['fecha'])
@@ -274,11 +390,16 @@
                                 $ac = $ausenciaHoy ? ($ausColores[$ausenciaHoy->tipo] ?? ['bg'=>'rgba(107,114,128,.12)','c'=>'#6b7280']) : null;
                             @endphp
                             <td>
-                                @if($ausenciaHoy && $ac)
+                                @if($esPrimeroDelDia && $ausenciaHoy && $ac)
                                     <span style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:.68rem;font-weight:600;white-space:nowrap;background:{{ $ac['bg'] }};color:{{ $ac['c'] }};">
                                         {{ $ausenciaHoy->tipo_label }}
                                     </span>
-                                @else
+                                @endif
+                                @if($prog->observacion)
+                                    <span style="display:inline-block;font-size:.7rem;color:#374151;background:#f3f4f6;border:1px solid #e5e7eb;padding:1px 7px;border-radius:999px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="{{ $prog->observacion }}">
+                                        {{ $prog->observacion }}
+                                    </span>
+                                @elseif($esPrimeroDelDia && ! $ausenciaHoy)
                                     <span style="color:#d1d5db;font-size:.75rem;">—</span>
                                 @endif
                             </td>
@@ -313,16 +434,23 @@
                             </td>
 
                             {{-- Entrada --}}
-                            <td style="font-family:monospace;color:#374151;">
-                                {{ $turno?->hora_entrada ? substr($turno->hora_entrada,0,5) : '—' }}
+                            @php
+                                $entradaMostrar = $prog->hora_entrada_custom ?? $turno?->hora_entrada;
+                                $salidaMostrar  = $prog->hora_salida_custom  ?? $turno?->hora_salida;
+                                $esCustom       = $prog->hora_entrada_custom !== null;
+                            @endphp
+                            <td style="font-family:monospace;color:{{ $esCustom ? '#7c3aed' : '#374151' }};" title="{{ $esCustom ? 'Horario personalizado' : '' }}">
+                                {{ $entradaMostrar ? substr($entradaMostrar,0,5) : '—' }}
+                                @if($esCustom)<sup style="font-size:.6rem;">✎</sup>@endif
                             </td>
 
                             {{-- Salida --}}
-                            <td style="font-family:monospace;color:#374151;">
-                                {{ $turno?->hora_salida ? substr($turno->hora_salida,0,5) : '—' }}
-                                @if($turno?->hora_salida && $turno?->hora_entrada && $turno->hora_salida <= $turno->hora_entrada)
+                            <td style="font-family:monospace;color:{{ $esCustom ? '#7c3aed' : '#374151' }};" title="{{ $esCustom ? 'Horario personalizado' : '' }}">
+                                {{ $salidaMostrar ? substr($salidaMostrar,0,5) : '—' }}
+                                @if($salidaMostrar && $entradaMostrar && $salidaMostrar <= $entradaMostrar)
                                     <span style="font-size:.6rem;color:#6b7280;" title="Cruza medianoche">+1</span>
                                 @endif
+                                @if($esCustom)<sup style="font-size:.6rem;">✎</sup>@endif
                             </td>
 
                             {{-- Total Hs (reales) --}}
@@ -599,6 +727,32 @@
                 </select>
             </div>
 
+            {{-- Horario custom --}}
+            <div style="margin-bottom:1rem;">
+                <label style="display:block;font-size:.78rem;font-weight:600;color:var(--text-muted,#6b7280);margin-bottom:5px;">
+                    Horario personalizado
+                    <span style="font-weight:400;font-size:.72rem;margin-left:4px;">(sobreescribe la hora del turno)</span>
+                </label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;">
+                    <div>
+                        <label style="display:block;font-size:.7rem;color:#9ca3af;margin-bottom:3px;">Entrada</label>
+                        <input
+                            type="time"
+                            wire:model="editHoraEntradaCustom"
+                            style="width:100%;border:1px solid var(--border-color,#e5e7eb);border-radius:.45rem;padding:8px 10px;font-size:.87rem;background:var(--bg-card,#fff);color:var(--text-primary,#111827);outline:none;box-sizing:border-box;"
+                        >
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:.7rem;color:#9ca3af;margin-bottom:3px;">Salida</label>
+                        <input
+                            type="time"
+                            wire:model="editHoraSalidaCustom"
+                            style="width:100%;border:1px solid var(--border-color,#e5e7eb);border-radius:.45rem;padding:8px 10px;font-size:.87rem;background:var(--bg-card,#fff);color:var(--text-primary,#111827);outline:none;box-sizing:border-box;"
+                        >
+                    </div>
+                </div>
+            </div>
+
             {{-- Objetivo --}}
             <div style="margin-bottom:1rem;">
                 <label style="display:block;font-size:.78rem;font-weight:600;color:var(--text-muted,#6b7280);margin-bottom:5px;">Objetivo</label>
@@ -621,7 +775,7 @@
             </div>
 
             {{-- Observación --}}
-            <div style="margin-bottom:1.5rem;">
+            <div style="margin-bottom:1rem;">
                 <label style="display:block;font-size:.78rem;font-weight:600;color:var(--text-muted,#6b7280);margin-bottom:5px;">Observación</label>
                 <input
                     type="text"
@@ -629,6 +783,69 @@
                     placeholder="Opcional…"
                     style="width:100%;border:1px solid var(--border-color,#e5e7eb);border-radius:.45rem;padding:8px 10px;font-size:.87rem;background:var(--bg-card,#fff);color:var(--text-primary,#111827);outline:none;box-sizing:border-box;"
                 >
+            </div>
+
+            {{-- Ausencia --}}
+            <div style="border:1px solid {{ $editAusenciaId ? '#fde68a' : 'var(--border-color,#e5e7eb)' }};border-radius:.5rem;padding:.85rem 1rem;margin-bottom:1.5rem;background:{{ $editAusenciaId ? '#fefce8' : 'transparent' }};">
+
+                {{-- Banner si ya existe una ausencia: muestra info + botón para eliminar --}}
+                @if($editAusenciaId && !$editAusenciaRegistrar)
+                <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.65rem;flex-wrap:wrap;justify-content:space-between;">
+                    <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
+                        <span style="font-size:.78rem;">⚠️</span>
+                        <span style="font-size:.78rem;font-weight:600;color:#92400e;">
+                            Ausencia registrada:
+                            <strong>{{ \App\Models\Ausencia::tipos()[$editAusenciaTipo] ?? $editAusenciaTipo }}</strong>
+                            ({{ \Carbon\Carbon::parse($editAusenciaFechaInicio)->format('d/m') }}@if($editAusenciaFechaInicio !== $editAusenciaFechaFin) – {{ \Carbon\Carbon::parse($editAusenciaFechaFin)->format('d/m') }}@endif)
+                        </span>
+                    </div>
+                    <button
+                        wire:click="quitarAusencia"
+                        wire:confirm="¿Eliminar esta ausencia y volver al horario normal?"
+                        style="border:1px solid #fca5a5;background:#fff1f2;color:#dc2626;border-radius:.35rem;padding:3px 10px;font-size:.72rem;font-weight:600;cursor:pointer;white-space:nowrap;">
+                        ✕ Quitar ausencia
+                    </button>
+                </div>
+                @endif
+
+                <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer;font-size:.83rem;font-weight:600;color:var(--text-primary,#111827);">
+                    <input type="checkbox" wire:model.live="editAusenciaRegistrar" style="width:15px;height:15px;cursor:pointer;">
+                    {{ $editAusenciaId ? 'Modificar ausencia existente' : 'Registrar ausencia para este día' }}
+                </label>
+
+                @if($editAusenciaRegistrar)
+                <div style="margin-top:.85rem;display:flex;flex-direction:column;gap:.7rem;">
+
+                    <div>
+                        <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text-muted,#6b7280);margin-bottom:4px;">Tipo de ausencia</label>
+                        <select wire:model="editAusenciaTipo" style="width:100%;border:1px solid var(--border-color,#e5e7eb);border-radius:.45rem;padding:7px 10px;font-size:.84rem;background:var(--bg-card,#fff);color:var(--text-primary,#111827);outline:none;">
+                            @foreach(\App\Models\Ausencia::tipos() as $key => $label)
+                                <option value="{{ $key }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;">
+                        <div>
+                            <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text-muted,#6b7280);margin-bottom:4px;">Desde</label>
+                            <input type="date" wire:model="editAusenciaFechaInicio"
+                                style="width:100%;border:1px solid var(--border-color,#e5e7eb);border-radius:.45rem;padding:7px 10px;font-size:.84rem;background:var(--bg-card,#fff);color:var(--text-primary,#111827);outline:none;box-sizing:border-box;">
+                        </div>
+                        <div>
+                            <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text-muted,#6b7280);margin-bottom:4px;">Hasta</label>
+                            <input type="date" wire:model="editAusenciaFechaFin"
+                                style="width:100%;border:1px solid var(--border-color,#e5e7eb);border-radius:.45rem;padding:7px 10px;font-size:.84rem;background:var(--bg-card,#fff);color:var(--text-primary,#111827);outline:none;box-sizing:border-box;">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text-muted,#6b7280);margin-bottom:4px;">Motivo <span style="font-weight:400;">(opcional)</span></label>
+                        <input type="text" wire:model="editAusenciaMotivo" placeholder="Ej: certificado médico N° 123…"
+                            style="width:100%;border:1px solid var(--border-color,#e5e7eb);border-radius:.45rem;padding:7px 10px;font-size:.84rem;background:var(--bg-card,#fff);color:var(--text-primary,#111827);outline:none;box-sizing:border-box;">
+                    </div>
+
+                </div>
+                @endif
             </div>
 
             {{-- Acciones --}}

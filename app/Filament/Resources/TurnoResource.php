@@ -28,7 +28,7 @@ class TurnoResource extends Resource
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasRole('super_admin') ?? false;
+        return auth()->user()?->hasAnyRole(['super_admin', 'rrhh']) ?? false;
     }
 
     public static function form(Schema $schema): Schema

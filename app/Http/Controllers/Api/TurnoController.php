@@ -14,17 +14,20 @@ class TurnoController extends Controller
     {
         $empleado = auth('empleado')->user();
 
-        $programacion = ProgramacionTurno::where('empleado_id', $empleado->id)
+        $programaciones = ProgramacionTurno::where('empleado_id', $empleado->id)
             ->whereDate('fecha', Carbon::today())
             ->where('estado', '!=', 'cancelado')
             ->with(['turno', 'objetivo'])
-            ->first();
+            ->get()
+            ->sortBy(fn ($p) => $p->turno?->hora_entrada ?? '99:99')
+            ->values();
 
         return response()->json([
             'success' => true,
             'data'    => [
-                'tiene_turno'  => $programacion !== null,
-                'programacion' => $programacion,
+                'tiene_turno'    => $programaciones->isNotEmpty(),
+                'programaciones' => $programaciones,
+                'programacion'   => $programaciones->first(), // backwards compatibility
             ],
         ]);
     }

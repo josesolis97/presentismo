@@ -120,6 +120,8 @@
     @if($mesResumen)
     @php
         $datosResumen  = $this->getResumenActual();
+        $obsxEmp       = $this->getObservacionesMes();
+        $ausxEmp       = $this->getAusenciasMes();
         [$anioRes, $mesRes] = explode('-', $mesResumen);
         $meses = ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
         $tituloResumen = ($meses[(int)$mesRes] ?? '') . ' ' . $anioRes;
@@ -164,6 +166,7 @@
                             <th class="center">Hs. Ord.</th>
                             <th class="center">Hs. 50%</th>
                             <th class="center">Hs. 100%</th>
+                            <th class="center" title="Horas que superan las 200hs mensuales">+200hs</th>
                             <th class="center">Franco</th>
                             <th class="center">Aus. Total</th>
                             <th class="center">Tardanzas</th>
@@ -177,6 +180,8 @@
                             $hsAus       = $fila['horas_ausencia_por_tipo'] ?? [];
                             $sinRegistro = $fila['dias_trabajados'] == 0 && ($fila['dias_ausencia_total'] ?? 0) == 0;
                             $tieneAusHoras = array_sum($hsAus) > 0;
+                            $totalHsFila = ($fila['horas_ordinarias'] ?? 0) + ($fila['horas_extra_50'] ?? 0) + ($fila['horas_extra_100'] ?? 0);
+                            $excedente200 = max(0.0, $totalHsFila - 200.0);
                         @endphp
                         <tr @if($sinRegistro) style="background:#fef9c3;" @endif>
                             <td class="font-mono text-xs" style="color:var(--text-muted)">{{ $fila['legajo'] }}</td>
@@ -192,6 +197,9 @@
                             <td class="center">{{ $hhMM($fila['horas_ordinarias']) }}</td>
                             <td class="center">{{ $fila['horas_extra_50'] > 0 ? $hhMM($fila['horas_extra_50']) : '—' }}</td>
                             <td class="center">{{ $fila['horas_extra_100'] > 0 ? $hhMM($fila['horas_extra_100']) : '—' }}</td>
+                            <td class="center" style="{{ $excedente200 > 0 ? 'font-weight:700;color:#dc2626;' : 'color:#d1d5db;' }}">
+                                {{ $excedente200 > 0 ? $hhMM($excedente200) : '—' }}
+                            </td>
                             <td class="center" style="color:#6b7280;">{{ ($fila['dias_franco'] ?? 0) ?: '—' }}</td>
                             <td class="center">{{ $fila['dias_ausencia_total'] ?: '—' }}</td>
                             <td class="center">{{ ($fila['cant_tardanzas'] ?? 0) ?: '—' }}</td>
@@ -200,7 +208,7 @@
                         @if($tieneAusHoras)
                         <tr style="background:#fafafa;border-top:none;">
                             <td colspan="4" style="border-top:none;padding-top:0;"></td>
-                            <td colspan="8" style="border-top:none;padding:.25rem .5rem .5rem;">
+                            <td colspan="9" style="border-top:none;padding:.25rem .5rem .5rem;">
                                 <div style="display:flex;flex-wrap:wrap;gap:.3rem;">
                                     @foreach($hsAus as $tipo => $horas)
                                     @php
@@ -210,6 +218,51 @@
                                     @endphp
                                     <span style="display:inline-flex;align-items:center;gap:.25rem;padding:.15rem .5rem;border-radius:.375rem;font-size:.72rem;font-weight:600;background:{{ $col['bg'] }};color:{{ $col['c'] }};border:1px solid {{ $col['b'] }};">
                                         {{ $lbl }}: {{ $dias }}d · {{ $hhMM($horas) }}
+                                    </span>
+                                    @endforeach
+                                </div>
+                            </td>
+                        </tr>
+                        @endif
+                        {{-- Sub-fila: detalle de ausencias (tipo + fechas + motivo) --}}
+                        @php $ausDetalle = $ausxEmp[$fila['empleado_id']] ?? []; @endphp
+                        @if(count($ausDetalle))
+                        <tr style="background:#f0f9ff;border-top:none;">
+                            <td colspan="4" style="border-top:none;padding-top:0;"></td>
+                            <td colspan="9" style="border-top:none;padding:.25rem .5rem .5rem;">
+                                <div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:flex-start;">
+                                    <span style="font-size:.68rem;font-weight:700;color:#0369a1;text-transform:uppercase;letter-spacing:.04em;padding:.15rem 0;white-space:nowrap;">📋 Justificaciones:</span>
+                                    @foreach($ausDetalle as $ad)
+                                    @php
+                                        $adCol = $ausenciaColores[$ad['tipo']] ?? $ausenciaColores['default'];
+                                    @endphp
+                                    <span style="display:inline-flex;align-items:center;gap:.3rem;padding:.15rem .55rem;border-radius:.375rem;font-size:.72rem;background:{{ $adCol['bg'] }};color:{{ $adCol['c'] }};border:1px solid {{ $adCol['b'] }};">
+                                        <span style="font-weight:700;">{{ $ad['label'] }}</span>
+                                        <span style="opacity:.75;">{{ $ad['desde'] }}@if($ad['desde'] !== $ad['hasta']) – {{ $ad['hasta'] }}@endif</span>
+                                        @if($ad['motivo'])
+                                            <span style="opacity:.6;">·</span>
+                                            <span style="font-style:italic;">{{ $ad['motivo'] }}</span>
+                                        @endif
+                                        @if($ad['pendiente'])
+                                            <span style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;border-radius:3px;padding:0 4px;font-size:.65rem;font-weight:700;">PEND</span>
+                                        @endif
+                                    </span>
+                                    @endforeach
+                                </div>
+                            </td>
+                        </tr>
+                        @endif
+                        @php $obsEmp = $obsxEmp[$fila['empleado_id']] ?? []; @endphp
+                        @if(count($obsEmp))
+                        <tr style="background:#fefce8;border-top:none;">
+                            <td colspan="4" style="border-top:none;padding-top:0;"></td>
+                            <td colspan="9" style="border-top:none;padding:.25rem .5rem .5rem;">
+                                <div style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:flex-start;">
+                                    <span style="font-size:.68rem;font-weight:700;color:#92400e;text-transform:uppercase;letter-spacing:.04em;padding:.15rem 0;white-space:nowrap;">💬 Novedades:</span>
+                                    @foreach($obsEmp as $obs)
+                                    <span style="display:inline-flex;align-items:center;gap:.3rem;padding:.15rem .5rem;border-radius:.375rem;font-size:.72rem;background:#fef9c3;color:#78350f;border:1px solid #fde68a;">
+                                        <span style="font-weight:700;color:#92400e;">{{ $obs['fecha'] }}</span>
+                                        {{ $obs['observacion'] }}
                                     </span>
                                     @endforeach
                                 </div>

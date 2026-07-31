@@ -171,10 +171,49 @@ table.totales tr td:last-child {
         @if($emp['totales']['feriado'] !== '')<tr><td>Feriado nacional</td><td>{{ $emp['totales']['feriado'] }}</td></tr>@endif
         <tr><td>Diurnas</td><td>{{ $emp['totales']['diurnas'] }}</td></tr>
         <tr><td>Nocturnas</td><td>{{ $emp['totales']['nocturnas'] }}</td></tr>
+        @if(($emp['totales']['excedente200'] ?? '') !== '')
+        <tr style="background:#fff1f2;">
+            <td style="font-weight:700;color:#dc2626;">Extra +200hs</td>
+            <td style="font-weight:700;color:#dc2626;">{{ $emp['totales']['excedente200'] }}</td>
+        </tr>
+        @endif
         @foreach($emp['totales']['ausencias'] ?? [] as $aus)
         <tr><td>{{ $aus['label'] }}</td><td>{{ $aus['horas'] }}</td></tr>
         @endforeach
     </table>
+
+    @if(count($emp['ausencias_registros'] ?? []) > 0)
+    <div style="margin-top:8px;">
+        <div style="font-size:8pt;font-weight:700;color:#1e3a5f;border-bottom:1px solid #bfdbfe;padding-bottom:2px;margin-bottom:4px;">
+            Ausencias y Licencias — {{ $mesNombre }} {{ $anio }}
+            <span style="font-weight:400;color:#6b7280;margin-left:6px;">{{ count($emp['ausencias_registros']) }} registro(s)</span>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:7.5pt;">
+            <thead>
+                <tr style="background:#eff6ff;">
+                    <th style="text-align:left;padding:2px 5px;border:1px solid #bfdbfe;">Tipo</th>
+                    <th style="text-align:left;padding:2px 5px;border:1px solid #bfdbfe;">Desde</th>
+                    <th style="text-align:left;padding:2px 5px;border:1px solid #bfdbfe;">Hasta</th>
+                    <th style="text-align:center;padding:2px 5px;border:1px solid #bfdbfe;">Días</th>
+                    <th style="text-align:left;padding:2px 5px;border:1px solid #bfdbfe;">Estado</th>
+                    <th style="text-align:left;padding:2px 5px;border:1px solid #bfdbfe;">Motivo / Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($emp['ausencias_registros'] as $ar)
+                <tr style="border-bottom:1px solid #e5e7eb;">
+                    <td style="padding:2px 5px;border:1px solid #e5e7eb;">{{ $ar['label'] }}</td>
+                    <td style="padding:2px 5px;border:1px solid #e5e7eb;white-space:nowrap;">{{ $ar['desde'] }}</td>
+                    <td style="padding:2px 5px;border:1px solid #e5e7eb;white-space:nowrap;">{{ $ar['hasta'] }}</td>
+                    <td style="padding:2px 5px;border:1px solid #e5e7eb;text-align:center;">{{ $ar['dias'] }}</td>
+                    <td style="padding:2px 5px;border:1px solid #e5e7eb;">{{ $ar['estado'] }}</td>
+                    <td style="padding:2px 5px;border:1px solid #e5e7eb;color:#374151;">{{ $ar['motivo'] ?: '—' }}</td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+    @endif
 
 </div>
 @endforeach

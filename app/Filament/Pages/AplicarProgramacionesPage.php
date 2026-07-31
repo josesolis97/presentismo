@@ -51,13 +51,26 @@ class AplicarProgramacionesPage extends Page
             return;
         }
 
-        $programaciones = ProgramacionTurno::with(['empleado.sector', 'turno'])
-            ->where('estado', 'programado')
+        $conHoras = ProgramacionTurno::with(['empleado.sector', 'turno'])
             ->whereBetween('fecha', [$desde->toDateString(), $hasta->toDateString()])
-            ->whereHas('turno', fn ($q) => $q->whereNotNull('hora_entrada')->whereNotNull('hora_salida'))
-            ->orderBy('fecha')
-            ->orderBy('empleado_id')
+            ->where(fn ($q) => $q
+                ->whereHas('turno', fn ($q2) => $q2->whereNotNull('hora_entrada')->whereNotNull('hora_salida'))
+                ->orWhere(fn ($q2) => $q2->whereNotNull('hora_entrada_custom')->whereNotNull('hora_salida_custom'))
+            );
+
+        $programadas = (clone $conHoras)->where('estado', 'programado')->get();
+
+        $huerfanas = (clone $conHoras)
+            ->where('estado', 'aplicado')
+            ->whereNotExists(fn ($q) => $q->from('fichadas')
+                ->whereColumn('fichadas.empleado_id', 'programacion_turnos.empleado_id')
+                ->whereColumn('fichadas.fecha', 'programacion_turnos.fecha')
+                ->where('fichadas.estado_registro', 'activo')
+                ->whereRaw('fichadas.hora_entrada = COALESCE(programacion_turnos.hora_entrada_custom, (SELECT hora_entrada FROM turnos WHERE id = programacion_turnos.turno_id))')
+            )
             ->get();
+
+        $programaciones = $programadas->merge($huerfanas)->sortBy(['fecha', 'empleado_id'])->values();
 
         $empIds  = $programaciones->pluck('empleado_id')->unique()->values()->toArray();
         $fechMin = $desde->toDateString();
@@ -82,6 +95,7 @@ class AplicarProgramacionesPage extends Page
                 return $dias;
             });
 
+        // Key by empleado+fecha+hora_entrada so each shift has its own fichada check
         $fichadas = Fichada::where('estado_registro', 'activo')
             ->whereBetween('fecha', [$fechMin, $fechMax])
             ->whereIn('empleado_id', $empIds)
@@ -90,7 +104,7 @@ class AplicarProgramacionesPage extends Page
                 $f->fecha instanceof Carbon
                     ? $f->fecha->toDateString()
                     : substr((string) $f->fecha, 0, 10)
-            ));
+            ) . '_' . substr((string) $f->hora_entrada, 0, 5));
 
         $diasSemana = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
@@ -100,13 +114,18 @@ class AplicarProgramacionesPage extends Page
                 ? $prog->fecha->toDateString()
                 : substr((string) $prog->fecha, 0, 10);
 
+            $horaEntEfectiva = $prog->hora_entrada_custom ?? $prog->turno?->hora_entrada;
+            $horaSalEfectiva = $prog->hora_salida_custom  ?? $prog->turno?->hora_salida;
+
             $tieneAusencia = isset($ausencias[$prog->empleado_id][$fechaStr]);
-            $tieneFichada  = isset($fichadas[$prog->empleado_id . '_' . $fechaStr]);
+            $tieneFichada  = isset($fichadas[$prog->empleado_id . '_' . $fechaStr . '_' . substr((string) $horaEntEfectiva, 0, 5)]);
 
             if ($tieneAusencia) {
                 $accion = 'ausencia';
             } elseif ($tieneFichada) {
                 $accion = 'ya_tiene';
+            } elseif ($prog->estado === 'aplicado') {
+                $accion = 'huerfana'; // aplicado pero sin fichada
             } else {
                 $accion = 'nueva';
             }
@@ -120,8 +139,8 @@ class AplicarProgramacionesPage extends Page
                 'fecha'         => $fechaStr,
                 'dia'           => $diasSemana[Carbon::parse($fechaStr)->dayOfWeek],
                 'turno'         => $prog->turno?->nombre ?? '—',
-                'hora_entrada'  => $prog->turno?->hora_entrada ? substr($prog->turno->hora_entrada, 0, 5) : '—',
-                'hora_salida'   => $prog->turno?->hora_salida  ? substr($prog->turno->hora_salida,  0, 5) : '—',
+                'hora_entrada'  => $horaEntEfectiva ? substr($horaEntEfectiva, 0, 5) : '—',
+                'hora_salida'   => $horaSalEfectiva  ? substr($horaSalEfectiva,  0, 5) : '—',
                 'accion'        => $accion,
             ];
         }
@@ -138,7 +157,7 @@ class AplicarProgramacionesPage extends Page
         $userId   = auth()->id();
 
         $progIds = collect($this->preview)
-            ->whereIn('accion', ['nueva', 'ya_tiene'])
+            ->whereIn('accion', ['nueva', 'ya_tiene', 'huerfana'])
             ->pluck('prog_id')
             ->toArray();
 
@@ -152,7 +171,10 @@ class AplicarProgramacionesPage extends Page
             ->get();
 
         foreach ($programaciones as $prog) {
-            if (! $prog->turno?->hora_entrada || ! $prog->turno?->hora_salida) {
+            $horaEntrada = $prog->hora_entrada_custom ?? $prog->turno?->hora_entrada;
+            $horaSalida  = $prog->hora_salida_custom  ?? $prog->turno?->hora_salida;
+
+            if (! $horaEntrada || ! $horaSalida) {
                 $omitidas++;
                 continue;
             }
@@ -163,6 +185,7 @@ class AplicarProgramacionesPage extends Page
 
             $yaExiste = Fichada::where('empleado_id', $prog->empleado_id)
                 ->where('fecha', $fechaStr)
+                ->where('hora_entrada', $horaEntrada)
                 ->where('estado_registro', 'activo')
                 ->exists();
 
@@ -173,16 +196,18 @@ class AplicarProgramacionesPage extends Page
             }
 
             try {
-                DB::transaction(function () use ($prog, $fechaStr, $userId) {
+                DB::transaction(function () use ($prog, $fechaStr, $userId, $horaEntrada, $horaSalida) {
                     Fichada::create([
                         'empleado_id'     => $prog->empleado_id,
                         'fecha'           => $fechaStr,
-                        'hora_entrada'    => $prog->turno->hora_entrada,
-                        'hora_salida'     => $prog->turno->hora_salida,
+                        'hora_entrada'    => $horaEntrada,
+                        'hora_salida'     => $horaSalida,
                         'estado'          => 'normal',
                         'estado_registro' => 'activo',
                         'justificado'     => false,
-                        'observacion'     => 'Aplicado manualmente: ' . now()->format('d/m/Y H:i'),
+                        'observacion'     => $prog->observacion
+                            ? $prog->observacion . ' [aplicado ' . now()->format('d/m/Y H:i') . ']'
+                            : 'Aplicado manualmente: ' . now()->format('d/m/Y H:i'),
                     ]);
                     $prog->update(['estado' => 'aplicado']);
                 });
@@ -214,6 +239,11 @@ class AplicarProgramacionesPage extends Page
     public function totalNuevas(): int
     {
         return collect($this->preview)->where('accion', 'nueva')->count();
+    }
+
+    public function totalHuerfanas(): int
+    {
+        return collect($this->preview)->where('accion', 'huerfana')->count();
     }
 
     public function totalYaTiene(): int

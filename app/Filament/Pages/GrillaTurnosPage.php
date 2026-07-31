@@ -105,21 +105,28 @@ class GrillaTurnosPage extends Page
 
                     $empIds[] = $empId;
 
-                    foreach ($this->diasSeleccionados as $fecha) {
-                        $prog = ProgramacionTurno::where('empleado_id', $empId)
-                            ->where('fecha', $fecha)
-                            ->where('estado', '!=', 'cancelado')
-                            ->with('turno', 'empleado')
-                            ->first();
+                    $nuevoTurno = Turno::find($turnoId);
 
-                        if ($prog) {
-                            if ($prog->turno_id !== $turnoId) {
-                                $nombreAnterior = $prog->turno?->nombre ?? '?';
-                                $prog->update(['turno_id' => $turnoId, 'objetivo_id' => $objetivoId, 'user_id' => auth()->id()]);
-                                $warnings[] = "{$prog->empleado?->apellido} — {$fecha}: se reemplazó \"{$nombreAnterior}\" por el nuevo turno.";
+                    foreach ($this->diasSeleccionados as $fecha) {
+                        $overlap = ProgramacionTurno::findOverlap(
+                            empleadoId:  $empId,
+                            fecha:       $fecha,
+                            horaEntrada: $nuevoTurno?->hora_entrada,
+                            horaSalida:  $nuevoTurno?->hora_salida,
+                            lock:        true,
+                        );
+
+                        if ($overlap) {
+                            // Overlapping shift exists — replace it if it's a different turno
+                            if ($overlap->turno_id !== $turnoId) {
+                                $overlap->loadMissing('empleado');
+                                $nombreAnterior = $overlap->turno?->nombre ?? '?';
+                                $overlap->update(['turno_id' => $turnoId, 'objetivo_id' => $objetivoId, 'user_id' => auth()->id()]);
+                                $warnings[] = "{$overlap->empleado?->apellido} — {$fecha}: se reemplazó \"{$nombreAnterior}\" por el nuevo turno.";
                                 $reemplazadas++;
                             }
                         } else {
+                            // No overlap — create alongside any existing non-overlapping shifts
                             ProgramacionTurno::create([
                                 'empleado_id' => $empId,
                                 'turno_id'    => $turnoId,
@@ -201,8 +208,9 @@ class GrillaTurnosPage extends Page
             ->with('turno')
             ->get();
 
-        $info   = [];
-        $cache  = [];   // turno_id => ['diurnas', 'nocturnas'] para no recalcular
+        $info          = [];
+        $cache         = [];   // turno_id => ['diurnas', 'nocturnas'] para no recalcular
+        $empPorFecha   = [];   // fecha => set of empleado_ids for unique-employee count
 
         foreach ($programaciones as $prog) {
             $fecha = $prog->fecha instanceof Carbon
@@ -210,10 +218,15 @@ class GrillaTurnosPage extends Page
                 : substr((string) $prog->fecha, 0, 10);
 
             if (! isset($info[$fecha])) {
-                $info[$fecha] = ['total' => 0, 'diurnas' => 0.0, 'nocturnas' => 0.0, 'tipos' => []];
+                $info[$fecha]        = ['total' => 0, 'diurnas' => 0.0, 'nocturnas' => 0.0, 'tipos' => []];
+                $empPorFecha[$fecha] = [];
             }
 
-            $info[$fecha]['total']++;
+            // Count unique employees per day (not programaciones)
+            if (! in_array($prog->empleado_id, $empPorFecha[$fecha])) {
+                $empPorFecha[$fecha][] = $prog->empleado_id;
+                $info[$fecha]['total']++;
+            }
 
             $turno   = $prog->turno;
             $turnoId = $prog->turno_id;
@@ -338,15 +351,22 @@ class GrillaTurnosPage extends Page
             $francos = 0;
 
             DB::transaction(function () use ($empleados, $turnoId, &$francos) {
+                $nuevoTurno = Turno::find($turnoId);
+
                 foreach ($empleados as $empId) {
                     foreach ($this->diasSeleccionados as $fecha) {
-                        $prog = ProgramacionTurno::where('empleado_id', $empId)
-                            ->where('fecha', $fecha)
-                            ->where('estado', '!=', 'cancelado')
-                            ->first();
+                        $overlap = ProgramacionTurno::findOverlap(
+                            empleadoId:  $empId,
+                            fecha:       $fecha,
+                            horaEntrada: $nuevoTurno?->hora_entrada,
+                            horaSalida:  $nuevoTurno?->hora_salida,
+                            lock:        true,
+                        );
 
-                        if ($prog) {
-                            $prog->update(['turno_id' => $turnoId, 'user_id' => auth()->id()]);
+                        if ($overlap) {
+                            if ($overlap->turno_id !== $turnoId) {
+                                $overlap->update(['turno_id' => $turnoId, 'user_id' => auth()->id()]);
+                            }
                         } else {
                             ProgramacionTurno::create([
                                 'empleado_id' => $empId,

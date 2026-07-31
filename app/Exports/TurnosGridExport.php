@@ -239,13 +239,26 @@ class TurnosGridExport
 
             $turno = $prog->turno;
             if ($turno && $turno->tipo_turno === 'franco') {
-                $data[$empId][$fecha] = ['tipo' => 'franco', 'label' => 'fc'];
+                // Only set franco if nothing else is assigned for this day
+                if (! isset($data[$empId][$fecha])) {
+                    $data[$empId][$fecha] = ['tipo' => 'franco', 'label' => 'fc'];
+                }
             } elseif ($turno && $turno->hora_entrada && $turno->hora_salida) {
-                $data[$empId][$fecha] = [
-                    'tipo'    => 'turno',
-                    'entrada' => $this->horaToDecimal($turno->hora_entrada),
-                    'salida'  => $this->horaToDecimal($turno->hora_salida),
-                ];
+                $entradaDec = $this->horaToDecimal($turno->hora_entrada);
+                $salidaDec  = $this->horaToDecimal($turno->hora_salida);
+
+                if (! isset($data[$empId][$fecha]) || ($data[$empId][$fecha]['tipo'] ?? '') !== 'turno') {
+                    // First shift for this day
+                    $data[$empId][$fecha] = [
+                        'tipo'    => 'turno',
+                        'entrada' => $entradaDec,
+                        'salida'  => $salidaDec,
+                    ];
+                } else {
+                    // Additional shift: expand the range (earliest entrada, latest salida)
+                    $data[$empId][$fecha]['entrada'] = min($data[$empId][$fecha]['entrada'], $entradaDec);
+                    $data[$empId][$fecha]['salida']  = max($data[$empId][$fecha]['salida'],  $salidaDec);
+                }
             }
         }
 

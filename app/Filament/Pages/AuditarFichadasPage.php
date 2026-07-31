@@ -38,12 +38,13 @@ class AuditarFichadasPage extends Page
         $desde = Carbon::parse($this->fechaDesde)->toDateString();
         $hasta = Carbon::parse($this->fechaHasta)->toDateString();
 
+        // groupBy date key so multiple shifts per day are all accessible
         $progs = ProgramacionTurno::with(['turno', 'empleado.sector'])
             ->whereDate('fecha', '>=', $desde)
             ->whereDate('fecha', '<=', $hasta)
             ->where('estado', '!=', 'cancelado')
             ->get()
-            ->keyBy(fn ($p) => $p->empleado_id . '_' . $p->fecha->toDateString());
+            ->groupBy(fn ($p) => $p->empleado_id . '_' . $p->fecha->toDateString());
 
         $fichs = Fichada::with('empleado')
             ->whereDate('fecha', '>=', $desde)
@@ -57,14 +58,27 @@ class AuditarFichadasPage extends Page
         $rows = [];
 
         foreach ($fichs as $key => $fich) {
-            $prog = $progs->get($key);
-            if (! $prog) continue;
+            $progsDelDia = $progs->get($key);
+            if (! $progsDelDia || $progsDelDia->isEmpty()) continue;
+
+            // Match this fichada to the prog whose hora_entrada matches, or fall back to first
+            $fichEnt = $fich->hora_entrada;
+            $fichSal = $fich->hora_salida;
+
+            // 1. Try exact match by effective hora_entrada
+            // 2. Fallback: any prog that has hours (avoids wrong FRANCO classification)
+            // 3. Last resort: first prog (true FRANCO day — all progs have no hours)
+            $progConHoras = $progsDelDia->first(
+                fn ($p) => ($p->hora_entrada_custom ?? $p->turno?->hora_entrada) !== null
+            );
+
+            $prog = $progsDelDia->first(
+                fn ($p) => substr((string) ($p->hora_entrada_custom ?? $p->turno?->hora_entrada), 0, 5) === substr((string) $fichEnt, 0, 5)
+            ) ?? $progConHoras ?? $progsDelDia->first();
 
             $fechaStr = $fich->fecha->toDateString();
-            $progEnt  = $prog->turno?->hora_entrada;
-            $progSal  = $prog->turno?->hora_salida;
-            $fichEnt  = $fich->hora_entrada;
-            $fichSal  = $fich->hora_salida;
+            $progEnt  = $prog->hora_entrada_custom ?? $prog->turno?->hora_entrada;
+            $progSal  = $prog->hora_salida_custom  ?? $prog->turno?->hora_salida;
 
             $tipo = null;
 

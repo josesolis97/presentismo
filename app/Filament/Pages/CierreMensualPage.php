@@ -188,7 +188,10 @@ class CierreMensualPage extends Page
             if (! $prog->turno) { $omitidas++; continue; }
 
             // Skip FRANCO or any turno without hours — mark aplicado but no fichada
-            if (! $prog->turno->hora_entrada || ! $prog->turno->hora_salida) {
+            $horaEntrada = $prog->hora_entrada_custom ?? $prog->turno->hora_entrada;
+            $horaSalida  = $prog->hora_salida_custom  ?? $prog->turno->hora_salida;
+
+            if (! $horaEntrada || ! $horaSalida) {
                 $prog->update(['estado' => 'aplicado']);
                 $omitidas++;
                 continue;
@@ -212,12 +215,14 @@ class CierreMensualPage extends Page
                     \App\Models\Fichada::create([
                         'empleado_id'     => $prog->empleado_id,
                         'fecha'           => $prog->fecha->toDateString(),
-                        'hora_entrada'    => $prog->turno->hora_entrada,
-                        'hora_salida'     => $prog->turno->hora_salida,
+                        'hora_entrada'    => $horaEntrada,
+                        'hora_salida'     => $horaSalida,
                         'estado'          => 'normal',
                         'estado_registro' => 'activo',
                         'justificado'     => false,
-                        'observacion'     => 'Reprocesado desde cierre: ' . now()->format('d/m/Y H:i'),
+                        'observacion'     => $prog->observacion
+                            ? $prog->observacion . ' [reprocesado ' . now()->format('d/m/Y H:i') . ']'
+                            : 'Reprocesado desde cierre: ' . now()->format('d/m/Y H:i'),
                     ]);
                     $prog->update(['estado' => 'aplicado']);
                 });
@@ -260,6 +265,52 @@ class CierreMensualPage extends Page
         return $cierre?->resumen ?? [];
     }
 
+    public function getObservacionesMes(): array
+    {
+        if (! $this->mesResumen) return [];
+
+        [$anio, $mes] = explode('-', $this->mesResumen);
+        $primero = Carbon::create((int) $anio, (int) $mes, 1)->toDateString();
+        $ultimo  = Carbon::create((int) $anio, (int) $mes, 1)->endOfMonth()->toDateString();
+
+        return \App\Models\ProgramacionTurno::whereBetween('fecha', [$primero, $ultimo])
+            ->whereNotNull('observacion')
+            ->where('observacion', '!=', '')
+            ->orderBy('fecha')
+            ->get(['empleado_id', 'fecha', 'observacion'])
+            ->groupBy('empleado_id')
+            ->map(fn ($rows) => $rows->map(fn ($p) => [
+                'fecha'      => Carbon::parse($p->fecha)->format('d/m'),
+                'observacion' => $p->observacion,
+            ])->toArray())
+            ->toArray();
+    }
+
+    public function getAusenciasMes(): array
+    {
+        if (! $this->mesResumen) return [];
+
+        [$anio, $mes] = explode('-', $this->mesResumen);
+        $primero = Carbon::create((int) $anio, (int) $mes, 1)->toDateString();
+        $ultimo  = Carbon::create((int) $anio, (int) $mes, 1)->endOfMonth()->toDateString();
+
+        return \App\Models\Ausencia::whereIn('estado', ['aprobado', 'pendiente'])
+            ->where('fecha_inicio', '<=', $ultimo)
+            ->where('fecha_fin',    '>=', $primero)
+            ->orderBy('fecha_inicio')
+            ->get(['empleado_id', 'tipo', 'fecha_inicio', 'fecha_fin', 'motivo', 'estado'])
+            ->groupBy('empleado_id')
+            ->map(fn ($rows) => $rows->map(fn ($a) => [
+                'tipo'   => $a->tipo,
+                'label'  => \App\Models\Ausencia::tipos()[$a->tipo] ?? $a->tipo,
+                'desde'  => Carbon::parse($a->fecha_inicio)->format('d/m'),
+                'hasta'  => Carbon::parse($a->fecha_fin)->format('d/m'),
+                'motivo' => $a->motivo ?? '',
+                'pendiente' => $a->estado === 'pendiente',
+            ])->toArray())
+            ->toArray();
+    }
+
     public function exportarPorEmpleado(int $anio, int $mes): \Symfony\Component\HttpFoundation\StreamedResponse
     {
         $cierre  = CierreMensual::where('anio', $anio)->where('mes', $mes)->first();
@@ -294,29 +345,32 @@ class CierreMensualPage extends Page
         $headers = [
             'A' => 'Legajo', 'B' => 'Apellido', 'C' => 'Nombre', 'D' => 'Sector',
             'E' => 'Días Trab.', 'F' => 'Hs. Ordinarias', 'G' => 'Hs. Extra 50%', 'H' => 'Hs. Extra 100%',
-            'I' => 'Aus. Total', 'J' => 'Vacaciones', 'K' => 'Enfermedad',
-            'L' => 'ART', 'M' => 'Otras Aus.', 'N' => 'Tardanzas', 'O' => 'Min. Tardanza',
-            'P' => 'Días Franco', 'Q' => 'Fecha Egreso', 'R' => 'Motivo Baja',
+            'I' => '+200hs',
+            'J' => 'Aus. Total', 'K' => 'Vacaciones', 'L' => 'Enfermedad',
+            'M' => 'ART', 'N' => 'Otras Aus.', 'O' => 'Tardanzas', 'P' => 'Min. Tardanza',
+            'Q' => 'Días Franco', 'R' => 'Fecha Egreso', 'S' => 'Motivo Baja',
         ];
         foreach ($headers as $col => $label) {
             $sheet->setCellValue("{$col}2", $label);
         }
-        $sheet->getStyle('A2:R2')->applyFromArray([
+        $sheet->getStyle('A2:S2')->applyFromArray([
             'font'      => ['bold' => true, 'color' => ['argb' => 'FF1F2937']],
             'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE0F2FE']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
             'borders'   => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FF93C5FD']]],
         ]);
-        $sheet->mergeCells('A1:R1');
+        $sheet->mergeCells('A1:S1');
 
         // Datos
         $row = 3;
         foreach ($resumen as $emp) {
-            $ausencias = $emp['ausencias_por_tipo'] ?? [];
-            $otras = max(0, array_sum($ausencias)
+            $ausencias   = $emp['ausencias_por_tipo'] ?? [];
+            $otras       = max(0, array_sum($ausencias)
                 - ($ausencias['vacaciones'] ?? 0)
                 - ($ausencias['licencia_medica'] ?? 0) - ($ausencias['enfermo'] ?? 0)
                 - ($ausencias['art'] ?? 0));
+            $totalHsEmp  = ($emp['horas_ordinarias'] ?? 0) + ($emp['horas_extra_50'] ?? 0) + ($emp['horas_extra_100'] ?? 0);
+            $excedente   = max(0.0, $totalHsEmp - 200.0);
 
             $sheet->setCellValue("A{$row}", $emp['legajo'] ?? '');
             $sheet->setCellValue("B{$row}", strtoupper($emp['apellido'] ?? ''));
@@ -326,33 +380,112 @@ class CierreMensualPage extends Page
             $sheet->setCellValue("F{$row}", $this->hhMM($emp['horas_ordinarias'] ?? 0));
             $sheet->setCellValue("G{$row}", $this->hhMM($emp['horas_extra_50'] ?? 0));
             $sheet->setCellValue("H{$row}", $this->hhMM($emp['horas_extra_100'] ?? 0));
-            $sheet->setCellValue("I{$row}", $emp['dias_ausencia_total'] ?? 0);
-            $sheet->setCellValue("J{$row}", $ausencias['vacaciones'] ?? 0);
-            $sheet->setCellValue("K{$row}", ($ausencias['licencia_medica'] ?? 0) + ($ausencias['enfermo'] ?? 0));
-            $sheet->setCellValue("L{$row}", $ausencias['art'] ?? 0);
-            $sheet->setCellValue("M{$row}", $otras);
-            $sheet->setCellValue("N{$row}", $emp['cant_tardanzas'] ?? 0);
-            $sheet->setCellValue("O{$row}", $emp['min_tardanza_total'] ?? 0);
-            $sheet->setCellValue("P{$row}", $emp['dias_franco'] ?? 0);
-            $sheet->setCellValue("Q{$row}", $emp['fecha_baja'] ?? '');
-            $sheet->setCellValue("R{$row}", $emp['motivo_baja'] ?? '');
+            $sheet->setCellValue("I{$row}", $excedente > 0 ? $this->hhMM($excedente) : '');
+            $sheet->setCellValue("J{$row}", $emp['dias_ausencia_total'] ?? 0);
+            $sheet->setCellValue("K{$row}", $ausencias['vacaciones'] ?? 0);
+            $sheet->setCellValue("L{$row}", ($ausencias['licencia_medica'] ?? 0) + ($ausencias['enfermo'] ?? 0));
+            $sheet->setCellValue("M{$row}", $ausencias['art'] ?? 0);
+            $sheet->setCellValue("N{$row}", $otras);
+            $sheet->setCellValue("O{$row}", $emp['cant_tardanzas'] ?? 0);
+            $sheet->setCellValue("P{$row}", $emp['min_tardanza_total'] ?? 0);
+            $sheet->setCellValue("Q{$row}", $emp['dias_franco'] ?? 0);
+            $sheet->setCellValue("R{$row}", $emp['fecha_baja'] ?? '');
+            $sheet->setCellValue("S{$row}", $emp['motivo_baja'] ?? '');
 
-            // Resaltar fila si el empleado se fue durante el período
+            if ($excedente > 0) {
+                $sheet->getStyle("I{$row}")->applyFromArray([
+                    'font' => ['bold' => true, 'color' => ['argb' => 'FFDC2626']],
+                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFFFF1F2']],
+                ]);
+            }
+
             if (! empty($emp['fecha_baja'])) {
-                $sheet->getStyle("A{$row}:R{$row}")->getFill()
+                $sheet->getStyle("A{$row}:S{$row}")->getFill()
                     ->setFillType(Fill::FILL_SOLID)
                     ->getStartColor()->setARGB('FFFFF3CD');
             }
 
-            $sheet->getStyle("A{$row}:R{$row}")->getBorders()
+            $sheet->getStyle("A{$row}:S{$row}")->getBorders()
                 ->getAllBorders()->setBorderStyle(Border::BORDER_THIN)
                 ->getColor()->setARGB('FFE5E7EB');
             $row++;
         }
 
         // Autosize columnas
-        foreach (range('A', 'R') as $col) {
+        foreach (range('A', 'S') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        // ── Hoja 2: Ausencias y Licencias con motivo
+        $desde = Carbon::create($anio, $mes, 1)->toDateString();
+        $hasta = Carbon::create($anio, $mes, 1)->endOfMonth()->toDateString();
+
+        $ausencias = \App\Models\Ausencia::with('empleado')
+            ->whereIn('estado', ['aprobado', 'pendiente'])
+            ->where('fecha_inicio', '<=', $hasta)
+            ->where('fecha_fin',    '>=', $desde)
+            ->orderByRaw('(SELECT legajo::integer FROM empleados WHERE id = ausencias.empleado_id) ASC')
+            ->orderBy('fecha_inicio')
+            ->get();
+
+        if ($ausencias->isNotEmpty()) {
+            $sheetAus = $spreadsheet->createSheet();
+            $sheetAus->setTitle('Ausencias y Licencias');
+
+            $sheetAus->setCellValue('A1', 'AUSENCIAS Y LICENCIAS - ' . strtoupper($nombreMes));
+            $sheetAus->mergeCells('A1:H1');
+            $sheetAus->getStyle('A1')->applyFromArray([
+                'font'      => ['bold' => true, 'size' => 12, 'color' => ['argb' => 'FFFFFFFF']],
+                'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FF1E3A5F']],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+            ]);
+            $sheetAus->getRowDimension(1)->setRowHeight(20);
+
+            $ausHeaders = [
+                'A' => 'Legajo', 'B' => 'Apellido y Nombre',
+                'C' => 'Tipo', 'D' => 'Desde', 'E' => 'Hasta',
+                'F' => 'Días', 'G' => 'Estado', 'H' => 'Motivo / Detalle',
+            ];
+            foreach ($ausHeaders as $col => $label) {
+                $sheetAus->setCellValue("{$col}2", $label);
+            }
+            $sheetAus->getStyle('A2:H2')->applyFromArray([
+                'font'      => ['bold' => true, 'color' => ['argb' => 'FF1F2937']],
+                'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFEFF6FF']],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+                'borders'   => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FF93C5FD']]],
+            ]);
+
+            $tiposLabels   = \App\Models\Ausencia::tipos();
+            $estadosLabels = \App\Models\Ausencia::estados();
+            $ausRow = 3;
+
+            foreach ($ausencias as $aus) {
+                $emp  = $aus->empleado;
+                $dias = $aus->fecha_inicio && $aus->fecha_fin
+                    ? ((int) $aus->fecha_inicio->diffInDays($aus->fecha_fin) + 1)
+                    : '';
+
+                $sheetAus->setCellValue("A{$ausRow}", $emp?->legajo ?? '');
+                $sheetAus->setCellValue("B{$ausRow}", strtoupper($emp?->apellido ?? '') . ', ' . ($emp?->nombre ?? ''));
+                $sheetAus->setCellValue("C{$ausRow}", $tiposLabels[$aus->tipo] ?? ucfirst(str_replace('_', ' ', $aus->tipo)));
+                $sheetAus->setCellValue("D{$ausRow}", Carbon::parse($aus->fecha_inicio)->locale('es')->isoFormat('ddd. DD/MM/YYYY'));
+                $sheetAus->setCellValue("E{$ausRow}", Carbon::parse($aus->fecha_fin)->locale('es')->isoFormat('ddd. DD/MM/YYYY'));
+                $sheetAus->setCellValue("F{$ausRow}", $dias ?: '');
+                $sheetAus->setCellValue("G{$ausRow}", $estadosLabels[$aus->estado] ?? ucfirst($aus->estado));
+                $sheetAus->setCellValue("H{$ausRow}", $aus->motivo ?? '');
+
+                $sheetAus->getStyle("A{$ausRow}:H{$ausRow}")->applyFromArray([
+                    'font'    => ['size' => 9],
+                    'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FFE5E7EB']]],
+                ]);
+                $sheetAus->getStyle("F{$ausRow}:G{$ausRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $ausRow++;
+            }
+
+            foreach (['A' => 8, 'B' => 30, 'C' => 22, 'D' => 20, 'E' => 20, 'F' => 6, 'G' => 12, 'H' => 40] as $col => $width) {
+                $sheetAus->getColumnDimension($col)->setWidth($width);
+            }
         }
 
         $filename = "cierre_{$anio}_{$mes}.xlsx";
@@ -493,27 +626,32 @@ class CierreMensualPage extends Page
                 while ($dia->lte($fin)) {
                     $dias++;
 
-                    $key       = $empId . '_' . $dia->toDateString();
-                    $prog      = ($progsPorEmpFecha->get($key) ?? collect())->first();
-                    $turnoCalc = null;
-                    if ($prog && $prog->turno && $prog->turno->hora_entrada && $prog->turno->hora_salida) {
-                        // Turno programado con horas → siempre lo usamos
-                        $turnoCalc = $prog->turno;
-                    } elseif ($emp->turno && $emp->turno->hora_entrada && $emp->turno->hora_salida) {
-                        // Sin prog: usar turno base para cualquier tipo de ausencia
-                        // Con prog FRANCO: usar turno base solo para vacaciones
-                        $sinProg = ! ($prog && $prog->turno);
-                        if ($sinProg || $esVacaciones) {
-                            $turnoCalc = $emp->turno;
-                        }
-                    }
+                    $key   = $empId . '_' . $dia->toDateString();
+                    $progs = $progsPorEmpFecha->get($key) ?? collect();
+                    $tipo  = $aus->tipo ?? 'otro';
 
-                    if ($turnoCalc) {
-                        $entDt = Carbon::parse($dia->toDateString() . ' ' . $turnoCalc->hora_entrada);
-                        $salDt = Carbon::parse($dia->toDateString() . ' ' . $turnoCalc->hora_salida);
-                        $fr    = \App\Services\CalculadorHorasService::calcularFranjas($entDt, $salDt);
-                        $tipo  = $aus->tipo ?? 'otro';
-                        $horasAusenciaTipo[$tipo] = ($horasAusenciaTipo[$tipo] ?? 0.0) + ($fr['total'] ?? 0.0);
+                    $progsConHoras = $progs->filter(
+                        fn ($p) => ($p->hora_entrada_custom && $p->hora_salida_custom)
+                                || ($p->turno && $p->turno->hora_entrada && $p->turno->hora_salida)
+                    );
+
+                    if ($progsConHoras->isNotEmpty()) {
+                        // Sum expected hours across all shifts on this day
+                        foreach ($progsConHoras as $p) {
+                            $entDt = Carbon::parse($dia->toDateString() . ' ' . ($p->hora_entrada_custom ?? $p->turno->hora_entrada));
+                            $salDt = Carbon::parse($dia->toDateString() . ' ' . ($p->hora_salida_custom  ?? $p->turno->hora_salida));
+                            $fr    = \App\Services\CalculadorHorasService::calcularFranjas($entDt, $salDt);
+                            $horasAusenciaTipo[$tipo] = ($horasAusenciaTipo[$tipo] ?? 0.0) + ($fr['total'] ?? 0.0);
+                        }
+                    } elseif ($emp->turno && $emp->turno->hora_entrada && $emp->turno->hora_salida) {
+                        // No programacion with hours: fall back to employee base shift
+                        $hasFranco = $progs->contains(fn ($p) => $p->turno && ! $p->turno->hora_entrada);
+                        if (! $hasFranco || $esVacaciones) {
+                            $entDt = Carbon::parse($dia->toDateString() . ' ' . $emp->turno->hora_entrada);
+                            $salDt = Carbon::parse($dia->toDateString() . ' ' . $emp->turno->hora_salida);
+                            $fr    = \App\Services\CalculadorHorasService::calcularFranjas($entDt, $salDt);
+                            $horasAusenciaTipo[$tipo] = ($horasAusenciaTipo[$tipo] ?? 0.0) + ($fr['total'] ?? 0.0);
+                        }
                     }
 
                     $dia->addDay();
@@ -560,7 +698,7 @@ class CierreMensualPage extends Page
             ];
         }
 
-        usort($resumen, fn ($a, $b) => strcmp($a['apellido'], $b['apellido']));
+        usort($resumen, fn ($a, $b) => (int)$a['legajo'] - (int)$b['legajo']);
 
         return $resumen;
     }

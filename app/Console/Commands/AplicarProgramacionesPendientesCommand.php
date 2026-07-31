@@ -32,7 +32,10 @@ class AplicarProgramacionesPendientesCommand extends Command
         // - estado 'aplicado' pero sin fichada activa (huérfanas)
         $conHoras = ProgramacionTurno::with('turno')
             ->where('fecha', '<=', $hasta)
-            ->whereHas('turno', fn ($q) => $q->whereNotNull('hora_entrada')->whereNotNull('hora_salida'));
+            ->where(fn ($q) => $q
+                ->whereHas('turno', fn ($q2) => $q2->whereNotNull('hora_entrada')->whereNotNull('hora_salida'))
+                ->orWhere(fn ($q2) => $q2->whereNotNull('hora_entrada_custom')->whereNotNull('hora_salida_custom'))
+            );
 
         $programadas = (clone $conHoras)->where('estado', 'programado')->get();
 
@@ -42,7 +45,8 @@ class AplicarProgramacionesPendientesCommand extends Command
                 $q->from('fichadas')
                     ->whereColumn('fichadas.empleado_id', 'programacion_turnos.empleado_id')
                     ->whereColumn('fichadas.fecha', 'programacion_turnos.fecha')
-                    ->where('fichadas.estado_registro', 'activo');
+                    ->where('fichadas.estado_registro', 'activo')
+                    ->whereRaw('fichadas.hora_entrada = COALESCE(programacion_turnos.hora_entrada_custom, (SELECT hora_entrada FROM turnos WHERE id = programacion_turnos.turno_id))');
             })
             ->get();
 
@@ -83,7 +87,8 @@ class AplicarProgramacionesPendientesCommand extends Command
                 return $dias;
             });
 
-        // Pre-cargar fichadas activas existentes por empleado+fecha
+        // Pre-cargar fichadas activas existentes por empleado+fecha+hora_entrada
+        // Key includes hora_entrada so each shift is matched against its own fichada
         $fichadasExistentes = Fichada::where('estado_registro', 'activo')
             ->where('fecha', '>=', $fechaMin)
             ->where('fecha', '<=', $fechaMax)
@@ -93,7 +98,7 @@ class AplicarProgramacionesPendientesCommand extends Command
                 $f->fecha instanceof Carbon
                     ? $f->fecha->toDateString()
                     : substr((string) $f->fecha, 0, 10)
-            ))
+            ) . '_' . substr((string) $f->hora_entrada, 0, 5))
             ->map(fn ($g) => true);
 
         $creadas  = 0;
@@ -116,8 +121,12 @@ class AplicarProgramacionesPendientesCommand extends Command
                 continue;
             }
 
-            // Si ya tiene fichada activa → marcar como aplicado y continuar
-            if (isset($fichadasExistentes[$prog->empleado_id . '_' . $fechaStr])) {
+            $horaEntrada = $prog->hora_entrada_custom ?? $prog->turno->hora_entrada;
+            $horaSalida  = $prog->hora_salida_custom  ?? $prog->turno->hora_salida;
+
+            // Si ya tiene fichada para este turno específico → marcar como aplicado y continuar
+            $fichadaKey = $prog->empleado_id . '_' . $fechaStr . '_' . substr((string) $horaEntrada, 0, 5);
+            if (isset($fichadasExistentes[$fichadaKey])) {
                 if (! $dryRun && $prog->estado === 'programado') {
                     $prog->update(['estado' => 'aplicado']);
                 }
@@ -126,7 +135,7 @@ class AplicarProgramacionesPendientesCommand extends Command
             }
 
             // Guard: never create a fichada for a turno without hours (FRANCO or misconfigured)
-            if (! $prog->turno->hora_entrada || ! $prog->turno->hora_salida) {
+            if (! $horaEntrada || ! $horaSalida) {
                 if (! $dryRun) $prog->update(['estado' => 'aplicado']);
                 $omitidas++;
                 continue;
@@ -142,12 +151,14 @@ class AplicarProgramacionesPendientesCommand extends Command
                     Fichada::create([
                         'empleado_id'     => $prog->empleado_id,
                         'fecha'           => $fechaStr,
-                        'hora_entrada'    => $prog->turno->hora_entrada,
-                        'hora_salida'     => $prog->turno->hora_salida,
+                        'hora_entrada'    => $horaEntrada,
+                        'hora_salida'     => $horaSalida,
                         'estado'          => 'normal',
                         'estado_registro' => 'activo',
                         'justificado'     => false,
-                        'observacion'     => 'Aplicado automáticamente: ' . now()->format('d/m/Y H:i'),
+                        'observacion'     => $prog->observacion
+                            ? $prog->observacion . ' [auto ' . now()->format('d/m/Y H:i') . ']'
+                            : 'Aplicado automáticamente: ' . now()->format('d/m/Y H:i'),
                     ]);
 
                     if ($prog->estado !== 'aplicado') {

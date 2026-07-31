@@ -42,7 +42,7 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
 
     $empModels = Empleado::where('activo', true)
         ->with(['sector', 'turno'])
-        ->orderBy('apellido')->orderBy('nombre')
+        ->orderByRaw('legajo::integer ASC')
         ->get();
 
     $objetivos = Objetivo::all()->keyBy('id');
@@ -111,7 +111,9 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
                 ? trim(($progObj->codigoObjetivo ? $progObj->codigoObjetivo . ' ' : '') . $progObj->nombre)
                 : $objetivoLabel;
 
-            $turnoLabel  = $turno ? substr($turno->hora_entrada, 0, 5) . ' ' . substr($turno->hora_salida, 0, 5) : '';
+            $heEfectiva  = $prog ? ($prog->hora_entrada_custom ?? $turno?->hora_entrada) : $turno?->hora_entrada;
+            $hsEfectiva  = $prog ? ($prog->hora_salida_custom  ?? $turno?->hora_salida)  : $turno?->hora_salida;
+            $turnoLabel  = ($heEfectiva && $hsEfectiva) ? substr($heEfectiva, 0, 5) . ' ' . substr($hsEfectiva, 0, 5) : '';
             $estadoLabel = 'Franco';
             $ingreso = $egreso = $horasLabel = $detalle = '';
             $rowClass = $turno ? '' : 'r-franco';
@@ -135,8 +137,10 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
                     }
                 }
                 if ($turnoCalc) {
-                    $entDt = Carbon::parse($fechaS . ' ' . $turnoCalc->hora_entrada);
-                    $salDt = Carbon::parse($fechaS . ' ' . $turnoCalc->hora_salida);
+                    $heAus = $prog?->hora_entrada_custom ?? $turnoCalc->hora_entrada;
+                    $hsAus = $prog?->hora_salida_custom  ?? $turnoCalc->hora_salida;
+                    $entDt = Carbon::parse($fechaS . ' ' . $heAus);
+                    $salDt = Carbon::parse($fechaS . ' ' . $hsAus);
                     if ($salDt->lessThanOrEqualTo($entDt)) $salDt->addDay();
                     $fr = CalculadorHorasService::calcularFranjas($entDt, $salDt);
                     $tipo = $aus->tipo ?? 'otro';
@@ -176,6 +180,7 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
                         $detalle = 'Tard. ' . $fichada->minutos_tardanza . 'min';
                     }
                     $rowClass = $esFeriado ? 'r-feriado' : ($esDomingo ? 'r-domingo' : '');
+
                 } else {
                     $rowClass = 'r-ausente';
                 }
@@ -186,6 +191,10 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
                 $rowClass = 'r-feriado';
             } elseif ($esDomingo) {
                 $rowClass = 'r-domingo';
+            }
+
+            if ($prog?->observacion) {
+                $detalle = $prog->observacion . ($detalle !== '' ? ' | ' . $detalle : '');
             }
 
             $dias[] = [
@@ -221,6 +230,20 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
             ];
         }
 
+        $ausenciasRegistros = $ausencias->map(function ($a) use ($tiposLabels) {
+            $dias = $a->fecha_inicio && $a->fecha_fin
+                ? ((int)$a->fecha_inicio->diffInDays($a->fecha_fin) + 1)
+                : null;
+            return [
+                'label'  => $tiposLabels[$a->tipo] ?? ucfirst(str_replace('_', ' ', $a->tipo)),
+                'desde'  => Carbon::parse($a->fecha_inicio)->locale('es')->isoFormat('ddd. DD/MM/YYYY'),
+                'hasta'  => Carbon::parse($a->fecha_fin)->locale('es')->isoFormat('ddd. DD/MM/YYYY'),
+                'dias'   => $dias ? $dias . ' d' : '—',
+                'estado' => Ausencia::estados()[$a->estado] ?? ucfirst($a->estado),
+                'motivo' => $a->motivo ?? '',
+            ];
+        })->values()->toArray();
+
         $empleados[] = [
             'legajo'  => $emp->legajo,
             'apellido'=> $emp->apellido,
@@ -228,15 +251,17 @@ Route::get('/admin/imprimir-empleados/{anio}/{mes}', function (int $anio, int $m
             'sector'  => $emp->sector?->nombre ?? '',
             'dias'    => $dias,
             'totales' => [
-                'total'    => $fmt($horasTrab),
-                'normales' => $fmt($horasNorm),
-                'extra50'  => $fmt($horasExt50),
-                'extra100' => $fmt($horasExt100),
-                'feriado'  => $fmt($horasFer),
-                'diurnas'  => $fmt($horasDiur),
-                'nocturnas'=> $fmt($horasNoct),
-                'ausencias'=> $ausenciasDetalle,
+                'total'      => $fmt($horasTrab),
+                'normales'   => $fmt($horasNorm),
+                'extra50'    => $fmt($horasExt50),
+                'extra100'   => $fmt($horasExt100),
+                'feriado'    => $fmt($horasFer),
+                'diurnas'    => $fmt($horasDiur),
+                'nocturnas'  => $fmt($horasNoct),
+                'excedente200' => $fmt(max(0.0, $horasTrab - 200.0)),
+                'ausencias'  => $ausenciasDetalle,
             ],
+            'ausencias_registros' => $ausenciasRegistros,
         ];
     }
 
