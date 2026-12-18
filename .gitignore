@@ -22,3 +22,14 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Datos sensibles: nunca versionar (planillas de personal, backups de base de datos)
+/EXELTURNOS/
+PERSONAL*.xlsx
+*.xlsx
+*.xls
+*.csv
+*.dump
+*.sql.gz
+*.backup
+*_backup_*
